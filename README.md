@@ -41,6 +41,13 @@ gitignored and must never be committed.
 
 This is a static site (`index.html` + `tailwind.css`), served with GitHub Pages from `main`.
 
+## Remix mode (beta, `remix-mode` branch)
+
+Load Hukum plus any of the recognised songs (select them all at once). Turn on **Remix Mode** in the
+audio drawer: Hukum opens, the songs shuffle with crossfades, and whichever song plays last lands its
+high point on `00:00`. For local testing, put the mp3s in `remix-songs/` (gitignored); Live Server
+loads them automatically on localhost.
+
 ## Roadmap
 
 - [Multi-track remix engine](docs/remix-engine.md): auto-sync several Hukum variants and

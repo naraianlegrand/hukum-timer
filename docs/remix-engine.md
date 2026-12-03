@@ -1,6 +1,47 @@
 # Idea: Multi-track Hukum Remix Engine
 
-**Status:** future idea, not built. **Goal:** a 25-minute session that keeps moving. Load
+## Built so far: Remix Mode v1 (branch `remix-mode`, beta)
+
+A simpler first step than the full design below:
+
+- **Toggle** in the audio drawer. Hukum always opens (the dialogue plus its flexible 60-bar loop),
+  then recognised songs play **in full, shuffled**, with 5 s crossfades. Whichever song ends up
+  last has its **high point** land exactly on `00:00`, then rings out for 4 s.
+- **Planned backwards** (`HukumCore.planRemix`): the final song's hit is fixed to 00:00, whole songs
+  fill the time before it, and Hukum's loop absorbs the leftover. Hukum's exit is a crossfade, so it
+  has no beat constraint. The shuffle uses a per-session seed, so a resync rebuilds the same plan.
+- **Recognition:** every song has its own 6 s fingerprint around its hit. Friends select all their
+  files at once, each file is matched and aligned, and unknown files are skipped.
+- **Per-song Test** buttons play the last 25 s of a session that ends on that song.
+- Song map: Bindaas x Hukum Theme (151 BPM, hit 1:01.19), One Name (92 BPM, hit 2:45.65),
+  Tiger Muthuvel Pandian (88 BPM, hit 2:40.88).
+- Tests: 8,193 property-tested remix plans, plus end-to-end runs in headless Chrome.
+
+## Next: any song, not just recognised ones
+
+Once a song isn't in our map, three things have to come from somewhere: its **tempo and beat grid**,
+its **high point**, and an **end point**. Options, cheapest first:
+
+1. **In-browser DSP (no server, nothing uploaded).** Port `tools/` analysis to JS. Spectral-flux
+   tempo, a beat-grid fit and per-bar energy already run in Python here. Hit candidates are big energy
+   lifts after a dip, on the beat, in the last third of the song. This works on most EDM, mass songs
+   and BGMs, and is weaker on songs with flat energy.
+2. **Let the user nudge it.** Show the 3 best candidates on a mini waveform with a "Test" button for
+   each, and remember the choice per song (keyed by fingerprint) in localStorage.
+3. **Gemini (or another audio-capable LLM) as a tie-breaker.** Send a *short clip or features*, not
+   the whole song, and ask "which of these 3 timestamps is the drop?". Watch out for:
+   - **API key:** a static site can't hide one. Either visitors paste their own key (stored only in
+     their browser), or we add a tiny serverless proxy (Cloudflare Worker) with rate limits.
+   - **Uploading audio** sends copyrighted material to a third party. Make it opt-in and send the
+     minimum (a 20 s window, or just the energy curve as numbers).
+   - **Precision:** LLMs give approximate times. Always snap their answer to our own transient and
+     beat grid.
+
+The likely path is 1 + 2 first (private, free, offline), with 3 as an optional "ask AI" button later.
+
+---
+
+**Status of the bigger design below:** future idea, not built. **Goal:** a 25-minute session that keeps moving. Load
 several versions of Hukum, let the timer recognise and sync each one, and have it shuffle
 between them on the beat. The last version still lands its finale exactly on `00:00`.
 

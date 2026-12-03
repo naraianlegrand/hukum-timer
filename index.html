@@ -223,7 +223,7 @@
       id="audio-drawer"
       role="dialog"
       aria-label="Hukum Audio Settings"
-      class="drawer-panel drawer-closed absolute right-0 top-14 w-[min(92vw,372px)] rounded-2xl bg-[#0e0e13]/95 border border-zinc-800/90 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] p-5 z-40"
+      class="drawer-panel drawer-closed absolute right-0 top-14 w-[min(92vw,372px)] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl bg-[#0e0e13]/95 border border-zinc-800/90 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] p-5 z-40"
     >
       <!-- Drawer Header -->
       <div class="flex items-center justify-between pb-3.5 border-b border-zinc-800/80">
@@ -259,6 +259,7 @@
           id="audio-file-input"
           type="file"
           accept="audio/*"
+          multiple
           class="hidden"
         />
 
@@ -304,6 +305,31 @@
             Reel Drop <span class="opacity-75">(0:19)</span>
           </button>
         </div>
+      </div>
+
+      <!-- 2b. Remix Mode (beta) -->
+      <div class="mt-4 pt-3.5 border-t border-zinc-800/80">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-medium flex items-center gap-1.5">
+            Remix Mode
+            <span class="px-1.5 py-px rounded bg-ember-500/15 text-ember-500 text-[9px] tracking-[0.14em]">BETA</span>
+          </span>
+          <button
+            id="remix-toggle"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="Remix mode"
+            class="relative w-10 h-[22px] rounded-full bg-zinc-800 border border-zinc-700 transition-colors duration-200"
+          >
+            <span id="remix-knob" class="absolute top-[2px] left-[2px] w-4 h-4 rounded-full bg-zinc-400 transition-transform duration-200"></span>
+          </button>
+        </div>
+        <p class="mt-1.5 text-[10.5px] leading-relaxed text-zinc-500">
+          Hukum opens, then your songs shuffle with crossfades. Whichever song is playing at the end lands its high point on 00:00.
+          Select all your files at once in <span class="text-zinc-300">Choose Audio File</span>.
+        </p>
+        <ul id="remix-list" class="mt-2.5 space-y-1.5"></ul>
       </div>
 
       <!-- 3. Volume Slider -->
@@ -725,7 +751,103 @@ The binding handle is invalid. is seconds after t0.
         return { offset: (best + delta - M) * fp.hop, score: scores[best] };
       }
 
-      return { markers, plan, align, envelope };
+      /** Small seeded PRNG so a session's shuffle can be rebuilt identically on resync. */
+      function rng(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      /**
+       * Remix plan: Hukum opens (dialogue + flexible 60-bar loop), shuffled songs play in full with
+       * crossfades, and the final song's high point (`hit`) is heard exactly at R.
+       *
+       * @param {number} R        seconds from music start until 00:00
+       * @param {object|null} hk  Hukum markers (S, E) or null if Hukum isn't loaded
+       * @param {Array} tracks    [{ id, start, end, hit, tail, duration }] in buffer seconds (already aligned)
+       * @param {object} o        { seed, intro, xf, splice, minOpener, minLoopOpener, songFadeIn, forceFinal }
+       * @returns {{ items: Array<{id, from, to, at, fadeIn, fadeOut}>, finalId: string }}
+       *          `at` = when `from` plays (seconds after music start)
+       */
+      function planRemix(R, hk, tracks, o) {
+        const rand = rng(o.seed);
+        const pick = (avoid) => {
+          const pool = tracks.filter((t) => t.id !== avoid);
+          const from = pool.length ? pool : tracks;
+          return from[Math.floor(rand() * from.length)];
+        };
+        const F = (o.forceFinal && tracks.find((t) => t.id === o.forceFinal)) || pick(null);
+        const xf = o.xf;
+        const fin = { id: F.id, to: Math.min(F.hit + F.tail, F.duration), fadeOut: Math.min(F.tail, F.duration - F.hit) };
+        const leadF = F.hit - F.start;
+        let need = R - leadF; // seconds before F's first note
+
+        // Short session: the final song alone, entered part-way (or after a short silence).
+        const minH = o.intro ? o.minOpener : o.minLoopOpener;
+        if (!hk || need < minH - xf) {
+          if (need <= 0) return { finalId: F.id, items: [{ ...fin, from: F.hit - R, at: 0, fadeIn: o.entryFade }] };
+          if (!hk || need < 3) return { finalId: F.id, items: [{ ...fin, from: F.start, at: need, fadeIn: o.songFadeIn }] };
+        }
+
+        // Fill backwards with whole songs while Hukum's opener stays at least minH long.
+        const middle = [];
+        let after = F.id;
+        for (;;) {
+          const first = pick(after);
+          const order = [first, ...tracks.filter((t) => t !== first && t.id !== after)];
+          const fit = order.find((t) => need - (t.end - t.start - xf) >= minH - xf);
+          if (!fit) break;
+          middle.unshift(fit);
+          need -= fit.end - fit.start - xf;
+          after = fit.id;
+        }
+
+        // Hukum opener: [0 or S] -> loop laps (phase-exact E->S wraps) for H seconds, then crossfade out.
+        // The next song starts `need` seconds in; Hukum overlaps it by xfo while fading out.
+        const xfo = Math.min(xf, Math.max(need, 0));
+        const H = need + xfo;
+        const segs = [];
+        let pos = o.intro && H >= o.minOpener ? 0 : hk.S;
+        let left = H;
+        let t = 0;
+        // The exit is a fade, so the last lap may run past E into the song's own continuation
+        // instead of wrapping into a sliver shorter than the fade.
+        const runOn = Math.max(0, Math.min(30, (hk.duration || hk.E) - hk.E - 1));
+        while (left > 1e-6) {
+          const to = pos + left <= hk.E + runOn ? pos + left : Math.min(hk.E, pos + left);
+          segs.push({ from: pos, to, at: t });
+          left -= to - pos;
+          t += to - pos;
+          pos = hk.S;
+        }
+        const sp = o.splice;
+        const items = segs.map((s, i) => {
+          const lead = i > 0 ? sp / 2 : 0;
+          const tail = i < segs.length - 1 ? sp / 2 : 0;
+          return {
+            id: 'hukum',
+            from: s.from - lead,
+            to: s.to + tail,
+            at: s.at - lead,
+            fadeIn: i > 0 ? sp : (segs[0].from === 0 ? 0.01 : o.entryFade),
+            fadeOut: i < segs.length - 1 ? sp : xfo,
+          };
+        });
+
+        let at = H - xfo;
+        middle.forEach((m) => {
+          items.push({ id: m.id, from: m.start, to: m.end, at, fadeIn: o.songFadeIn, fadeOut: xf });
+          at += m.end - m.start - xf;
+        });
+        items.push({ ...fin, from: F.start, at, fadeIn: o.songFadeIn });
+        return { finalId: F.id, items };
+      }
+
+      return { markers, plan, align, envelope, planRemix, rng };
     })();
   </script>
 
@@ -760,6 +882,60 @@ The binding handle is invalid. is seconds after t0.
         hop: 0.005,
         data: '12150d0d0e0f140f0f0c0e0d11100d13140a13131013101214100f1210120e100d0e100d0d0b0d100f120f100d0e0c0f100c0d0f1215130f11130f141712161811120f100d110e110e110d140e14131516111e1816141a161c18151a211b161415161b181315121218141317171b1912141b1415150f0d0c100f0f121515121c15131411101314161b1e19181b161314141312141314180d15161916131a0f120e0e0d100e140e120d130d130e1411190f11101111131212100e0f1016101311121315191e241b1b1a151614181e16161a181a170e0f12101010111615170f0f140c121317131d1b17201e19161614141820201b1414121713191416131114121411120f1413141515151d1a17141c1c16191a1d1916181b16131719121215151618191a1914181a17191f1a17191b1c151418161b15191717171e1b16171c1b1e1a1c20191c16171b181c1d171721181a1b181b191d1e171c1c1e1b1b1c1a181b211e1f1e1f1e1917181518191919181713191e221d19171a18191b1f1b1f1c1a1c1e21211c1f1c1b18171b1e1d1b1a1b181c1c1e1d1c1e1b1e211c18150f0b110e0e120d0f120e0e0f110f11171615171b1c181b1e1d1d1a1d1c1917191e1d150c0c0d0f1312110f0b0d0f0e0f0e0f0e0f0f0f0f100e120f0f0f0f10100f0f0f0f101110131216131313131513121514151a1614181517151314181b1c1a1d181c1b17191618161e1c1b1e1b1d1c17191c181b1c1c1d2123221e1a1e191a1d1a21232226201e1c1a1a1d1a1d1b21252621221f1f1a171d1e201a211c1f231e1c1b1c1a1e1e1f201f22181b2022231e1b1f22201b1e2024221e1e1e1b1c1819201d1c231e1c211c1e201e1d1b191c1e1c202221201b1b241e1f1b1d191d1c1c17171e1f161d191413110e100e110e120f1710141013130f0f1210110f110e110f1011110f0e1211110c1212110d1312111519191a19161d171b161c16201f1d1b1c1817190f120f0e0f10120f120f140f130e12111619181d131a171e1a18191a1e1e1c1e1c1d1a1f1d211f1f1e231d1c1a1e1f1d1c1b21281e202218110f0e10150d100d0d0d0f0f10100e0f10110f110d110d120e13121715181516171716161a17191b191a1b1c1b1d1c1b1a1b1c191a1b1d1b1a1a1c1b1b1d1c13110e100c0e0f0d0f0e111015191b1a1d1b1c1b1b191a1e1d1f201d1f21201e1c171b171416191a1d171a1a1b1e1715151417171815130b080804080a070605090a0b0e06030505050f0e080a0a0e11060a0c110f0b090f0f0809080a090a0a0e0b0d0a0e1113140c18120e11060e0d0b0b080b10050c050908070f1109100919150f0a0a0e1216121216151512110e0e0e0e120b0e0c0e0e0c080a0c0f0c0c0d1511120f0e0c0e0e0a0e100c100b0c0e0b0d0d0d0b0c0d0e0c0f0e0d0f0e0f0f100d0f1111110e0d0e0e0f11110f0e0b0b0e0d100f0f0d0e120f110f120f0e0f1112100e0e11110e0e08070a0d050b0a0a0802060f0408080d1009080a050b0c060b07050e050810070e0d0c120e090e080d0e0c110b0e0e100f10090b0e10100e0b0807060a0b0909080a09090b090402050208060d06060a0b080a090c0b11140c0a08090a110a0c0b111114130d0b0a151112110f110f11100c0f0b0e0f070c0809090809090d0c080d090d1008110a0911'
       }
+    };
+
+    /**
+     * REMIX_CONFIG — Remix mode (beta). Hukum opens every session (dialogue + flexible 60-bar loop),
+     * then these songs play in full, shuffled, with crossfades. Whichever song ends up last lands its
+     * `hit` exactly at 00:00. Positions measured from the reference mp3s (tempo grid + transient search);
+     * each copy a visitor loads is recognised and aligned via its own fingerprint (6 s around the hit).
+     */
+    const REMIX_CONFIG = {
+      xf: 5.0,             // crossfade between songs (s)
+      splice: 0.012,       // micro-splice inside Hukum's loop
+      minOpener: 40,       // Hukum opener at least this long when it plays the dialogue
+      minLoopOpener: 8,    // ...or this long when rejoining mid-session (no dialogue)
+      songFadeIn: 1.5,     // incoming song fade-in during a crossfade
+      entryFade: 0.3,      // fade when entering a song part-way
+      testSeconds: 25,     // per-song Test Finale length
+      tracks: [
+        {
+          id: 'bindaas',
+          label: 'Bindaas x Hukum Theme',
+          bpm: 151.003,
+          start: 0.383,      // first audible sample
+          end: 91.964,          // last audible sample (where a full play ends)
+          hit: 61.191,          // high point: heard exactly at 00:00 when this song finishes the session
+          duration: 95.782,
+          tail: 4,                  // seconds of ring-out (fading) after the hit
+          devFile: './remix-songs/Bindaas x Hukum Theme.mp3',
+          fingerprint: { t0: 56.691, hop: 0.005, data: '0906080b070d0906090a080c090a080a080b0705100e0a0b0908080d0d0c0c120a0b0f0c0a0b0f0e0e0d0f0b0b0e0f0b0c12090a0b10110e0d0d0d0a0b0a0e0d090a0a09090a080e080b0b080e100a0b090c0c0a090f090c0c080b0f080d13090f0e0b0d100c100b0c0c0c0d0c0d0b0a090c0d0b0d0a0c0a0d0f0e09100c0f0d0f0d0d0f0c0d0d0f0d0a0e0f0c0e0e0f0f110e0e100f110e110b0f100e10130e0c0d0f0d0b0e0c0d0d0e0c090c0b090a0b0a0b0c0b080d090910080a0c0c08090b0c0a0e080a0a10080b0c0b0b0b0b0e0b09120a090d0a080a080c0b0a0b090d0b0d0c090c0e060d0e060d09090b0d090c090d0a090c0c0a0d0d0b0e0e0a0f0b0d0d0f0c0f0b0f0e090a0b0c09090a0607070a0c060506060a0505050406070806070b080b0807070d0a0d090606090907070806080c090f0a0a0c0b090b0e0d100a090a0e0e0912120f0c100d0e0f0a0a0c100b100b0b110f0d0e10110c0e0b0809110d0c10090f0b0b0e100a13111214110e0f10130d11120f0e0f0c0c110f14120e1212130c101310100f0f101212151315151314131010130e1612171415150e140d170e15131513141213151413150e160e1415161513131010110f15131617141710131410160e1613171218131713151415101413121918151a13161514151412131612131210141212151615171116141b14181a171919191618151916131617191a1919191a171a161b171c181719161a171818171918181c161c161a161a1b1b1c1c1b1c1b1e1b1e1e181e1c17201c23191c1a1b1f1e1a1a1b1d1a201d1c1f1c1a1c1e1c1c1d1e1b1c1a1b1a1d1c1d1e1e211c1e1d1c1c1c1f211e21201e1e1e1e1e1c201b1b1d1e1d1d1d1c211e1f1f201e1e221d201c201f1f201d1f2220202222211e1d1e20221f1e22232021221f25231e2120211f201c21211f201c231f2120262121212320211d1e1e232022211f1d2122202522212329242223222127211f222220221f2121212322221e242021272521212324212621242424232425201e1c190c080d121115151619181b1b1d201e22242322211b1618191a151414151411111212101211101010101212131314131415141515130e0a0e1410141112121515151414131715141318171213121312111412120910101112121416131410161314111412121212111212120f0f1111110c0a0e100c0d0f0f11100f0e1213111314111112101216130b0c0e110e11121112121311131412121714110a070605060604060a090b0a0c0d0c0b0b0b0709060a050c0409050c050a060b09090c090e0f0c0d0b0c0d0c0d0f0a0d0d120f0c0b0f0a080a0a080e0c0c0c0d0a0f0b0a0d090c0b0b0a0e0a0b0d0b0a08060706040505060b0f0c0d0c0b0d0b0c0d0b0a0606060507060b09070806090a0a090a080a0b090809080e0b0a080b090a0d090c0d0a0b0a0a0c0a0a0b0a0d0d0a0c0c0b0c0c0b0b0c0c0c0b0c090706060505050505070706090b09080b080b07080608070805080507070a0609070a0b0a090c0a0b0c090c0a0c0f0c0e0e0c0c0a0d0c080809080908080a090b09080b0a0a0b0a0b0b0b0c0a0c0d0b090706060405060606090a0a0a0b0b0b0e0b0c0d090c090807060507070708070b070a080706070a09080a0b0a0a0b0a0b0a0b0c0b0b0c110b0c120d0d11' }
+        },
+        {
+          id: 'onename',
+          label: 'One Name',
+          bpm: 92.001,
+          start: 0.264,      // first audible sample
+          end: 200.631,          // last audible sample (where a full play ends)
+          hit: 165.653,          // high point: heard exactly at 00:00 when this song finishes the session
+          duration: 204.15,
+          tail: 4,                  // seconds of ring-out (fading) after the hit
+          devFile: './remix-songs/One Name.mp3',
+          fingerprint: { t0: 161.153, hop: 0.005, data: '0a0d0d080b0c0f0b0a11090d0e0b0d0c0f090d0b090b0a0e0a0e0a0c0d0e0d0e0f130c0e0e0c0f0c100c0c0e0a0d0c0d0e0d130c100a08080a0c0a0a0b0a0d090b0c0c0c0c0d0c0c0d0a0c0b0c0d0c0d0c0c0b0b0c0a0c0e0c0b090c090c0b0a0c0c0c0b0c0e090e0c0b0c0e0c0c0d0f0a0e0b0b0a060908090a0b080a090b0c0b0a0e0d0e0b0b100c110f11110d110d0e100c0e0e130a0e0d0c0e09090f0a0b0b0c0d0b0f0c0c0a0b0c0a0c0b0a0a090c0a0d0b0c0a0a0b0a0b09080a080a0b0b0a090b09090e0a0c0a0d0a0b0c0a0b0d0c0d0a0d0a0d0e0b0d0d0c0b0a090b090b080b0b0f0e0f0e0c100e100e0b110d0d0c0e100e120b0c07090a05030b0e06060b100806080c130c0c07080b0a0e12100e0f0d0b0e0a0c0a0a0c0a0b0a0a0c0b0b0a0e0d0f0e121012121415151714191717101414161112100f0f0d0d0e0b0c0c0a0b0c0b0b0c0d0c0d0f0d0f120f1110100e0f0f120f0f100d0f0f0f100f10111010110e100f0e0f0f0e0f0f0f0e100e0f12110f0f1113100b0a0c0a09080909090a0b0c0c0a0d0b0b0f0d100d10100e0e0d0c0f0e10110f10111312110f10100e100b0d0c0c0b0d0c0c0c0a0a0a0b0e0f110e0e100e0e0d0f0f0f0e0e0c0e0e0e0e100e0f1011111011110f1011100b0d110c0e090a0e0b0b090a0c0a0b0d0c0e0d0e0c100e0f0e0e0f10111010111111101111120e141011100a0d0e08070909070a0b0a0b09080e0a0c0c0d0b0a0f0b100d0e1210100e0f0f100f111211111410111211111114141312121413101213110f13111212111210110f0f0c100e0d0e0e0e0e0f0e0e0e0e0f0e0f0e0f0f0e1010101210110f111211131312141312120f0f130e0f0e0d10100e0f0f100f0f1214111313141212100e100903090c0c08070b09090a0b0b0a0a09090b0907070a0807090d0807080a08090d0908081009090b0a080b0c090a1309080f0a080c0b090b0b08090b090a0b080909080b08070b0a0a08070c090a09090a090c090a09080a0a0809090a09080a080b080a0809090a0a0909090a0a0a09080a080a0b080d070b080a0d070c0d070f090a0605090b0909050707080707090b090a09080a0707090a0d0e090b06080609060806080709070b0a0e080f070d060b0609050a0509050a050a060a070a07090809070a0809090a0a0a0c090b0b0f1613141514171512141716161915151a161917181816181a1c1a171d19161a1b171a1c1a1b1d18181a1c1719161413130d0e0b0b06060809080606080806070a0b0d0a0d0d0a0c090a090c080a070e070a080c070b0609070b060a070a060807080609070706080807100f0f160d1010100f0e0d0e0904090b0b09060a080709080c10100f0e0c100d0d0b0e090e070c080b060c0809070a07090808070708070706070709050805080408050a050b050b050a060a070b060b080d090e080c090e10151514171518171816151a171814110c0d0b0d0e0e0f0e0d0d0d0d0e0f0d0d0c0d0f0c0f10131615171719181a18181616151211110c0506090b08080609080807090c0c0c0c0d090c090908080909080a080b070c070a070c070e060b060b060c050b050c050c0b0d100e0f100f1110110f131112100e06050b0c0b0807090a07070a0d121111100b120b11080c0a0e0812070e0911070f070f0611060c' }
+        },
+        {
+          id: 'tiger',
+          label: 'Tiger Muthuvel Pandian',
+          bpm: 88.003,
+          start: 0.015,      // first audible sample
+          end: 193.58,          // last audible sample (where a full play ends)
+          hit: 160.879,          // high point: heard exactly at 00:00 when this song finishes the session
+          duration: 197.088,
+          tail: 4,                  // seconds of ring-out (fading) after the hit
+          devFile: './remix-songs/Tiger Muthuvel Pandian.mp3',
+          fingerprint: { t0: 156.379, hop: 0.005, data: '09090a0808070c0a0d0d0d0a0a080909090d0b0a080c0b080a0b0908090b07080a080b0b0509080a0d0509090b0a060a07090806090b0c0b0a0a090b0a0d0b0c0d0a0a08090b09090f0b0e0d0c0f0d0a0d0e0c0f0e0b0b090c0c0b0c0b090c090c0708090c0a0a0b090b0b0a0d0c0b0e090b0b080b0d090d0a100c0a0e0c0c090a0e070a09080b080a0b0b08080a0a0a090a080e09090c080d0e0b0e09090c08090a070b080b0a0a08080a07050b0406070b0a080608080508070a0908080708090b0507070a0906080608070b06090b070a060b090a060c070c0c080b0b0d0b0b0b09080a0e0b090b06090b0a090909090c0c0b0b0a0c0b0d0a0d090c0e0c0b080b0c0a0d0e0a0c0a0a0a080a0a0b08090707090a0708080a09080a0b080c0b0709090b0908090a0e07070b080a08090606090709070b0a0a08070a090d0b080a0a0809070b0d09080b09070b070807070709090709090b060c09070c0c08090c0c0a0d09090c0c0c0b0b0c0c0a0b08080608080509070608080c0a0808090c07070708090b0a0a090a09090d090c0e0f0a0a0709090d09090a090a0c08060b070709080f090a0b080b0c080a0a0b0e0d080c0a050c040404080505070608090a08080607080a0c0a070b0704040e090a0a0d0d080907070e090908060908070a0a0908080d0c0b0708080808090808080505090e0a0908070506050708070609070805080708050905060508080504050806080b0c08080b0d0706090707060607060a06070607080a0708060a0908070e050704070d0909070a08080707070409070a070c0607090a0a070406080906080b08090509060704070a0a0c09090c070a0a0d080607070a080c0609080c080b0b090b0d0b080605050a090c0d070b060a070707070c080b07090d0c080a080a070a0d0809050a0707080c070607070a060906090508060e0a09070d09070f060b090e08080809060a080b09080707070c0d0909070b06080607090607060a08070a07090b060b08080d070b090a0807090a080a0a090807080807080b0d060708080a080709070c070708060909080a090708080c080e080b080c070b0a090a0c0a070c090c080e08080906060c0c09090b0b0e08080c0c0c070a0908070a0809070a080a0707080a0b0809080a09090b0c0b0a0a0806090d080a0708070b0809090b09080709060805070507060b070709060606080b070508080605090a0a090a090f090a090b080a0708090d090b0a0a09080909090608080b06080608060506060708090606060806090907070708070906060a080907080b0d0a0b0a070a07070808090c06070807070909070b090908090a0607080a0b0809080a0a0a070707080605090709060a080608060607080607060808090708070c0808080b090807080a0909070807090a080a0907070909080a08070a090a090709090a0a08070908090806080c090a09070804070805060505080606070608080906070a0709070b0a070909060b0c0d0b0b03080608070c0b090809040b0d0b0a0c0d0f0e0c090a0c0b07080d0f0a0a0d120b0f09080d090b080b090b0c0a0d0d0b0b0c0d0c0d0d0f0c0b080b070c0b0a090b0b0c0d0f100e0d0b0d0c0e12110f100e0e080e09080c0a0b0e0e0c0a0c0a0d080b07090a0b080a0a080b0a0b090c06' }
+        }
+      ]
     };
 
     (function () {
@@ -1102,6 +1278,10 @@ The binding handle is invalid. is seconds after t0.
           this.preview = null;      // { nodes }
           this.onPreviewStateChange = null;
           this.onInterrupted = null;
+
+          // Remix library: recognised extra songs, id -> { buffer, offset, name }
+          this.remixConfig = null;
+          this.library = new Map();
         }
 
         ensureContext() {
@@ -1146,11 +1326,37 @@ The binding handle is invalid. is seconds after t0.
           return c ? (c.baseLatency || 0) + (c.outputLatency || 0) : 0;
         }
 
-        /** Decode an ArrayBuffer, then auto-align it to the reference master. */
-        async decodeArrayBuffer(arrayBuffer, name, isAuto) {
+        /**
+         * Decode a file and work out which song it is (Hukum or a remix track) by fingerprint.
+         * Returns { id, name }. Unknown files are accepted as Hukum only when `unknownAsHukum`
+         * (the original single-file behaviour); otherwise they throw 'not recognised'.
+         */
+        async decodeArrayBuffer(arrayBuffer, name, isAuto, { unknownAsHukum = true } = {}) {
           const ctx = this.ensureContext();
           const decoded = await ctx.decodeAudioData(arrayBuffer);
-          const align = this.computeAlignment(decoded);
+          const channels = [];
+          for (let c = 0; c < decoded.numberOfChannels; c++) channels.push(decoded.getChannelData(c));
+
+          let best = { id: null, score: 0, offset: 0 };
+          for (const t of (this.remixConfig && this.remixConfig.tracks) || []) {
+            const r = HukumCore.align(channels, decoded.sampleRate, t.fingerprint, 3.0);
+            if (r.score > best.score) best = { id: t.id, score: r.score, offset: r.offset };
+          }
+          const hukumMatch = this.computeAlignment(decoded);
+          if (best.score >= 0.6 && best.score > hukumMatch.score) {
+            this.library.set(best.id, { buffer: decoded, offset: best.offset, name, score: best.score });
+            return { id: best.id, name };
+          }
+          if (!hukumMatch.trusted && !unknownAsHukum) {
+            const err = new Error(`${name}: not recognised`);
+            err.notRecognised = true;
+            throw err;
+          }
+          this.adoptHukum(decoded, hukumMatch, name, isAuto);
+          return { id: 'hukum', name };
+        }
+
+        adoptHukum(decoded, align, name, isAuto) {
           const markers = HukumCore.markers(this.config, align.offset, decoded.duration, 'full');
           if (!markers) {
             throw new Error('This file is shorter than the Hukum map expects (different edit?).');
@@ -1174,9 +1380,27 @@ The binding handle is invalid. is seconds after t0.
           return r.score >= 0.6 ? { ...r, trusted: true } : { offset: 0, score: r.score, trusted: false };
         }
 
-        async loadLocalFile(file) {
+        async loadLocalFile(file, opts) {
           const arrayBuffer = await file.arrayBuffer();
-          return this.decodeArrayBuffer(arrayBuffer, file.name, false);
+          return this.decodeArrayBuffer(arrayBuffer, file.name, false, opts);
+        }
+
+        /** Local testing only (Live Server): pick up ./remix-songs/*.mp3 automatically. */
+        async tryAutoLoadRemix() {
+          if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) || !this.remixConfig) return 0;
+          let loaded = 0;
+          for (const t of this.remixConfig.tracks) {
+            if (!t.devFile || this.library.has(t.id)) continue;
+            try {
+              const res = await fetch(t.devFile);
+              if (!res.ok) continue;
+              const r = await this.decodeArrayBuffer(await res.arrayBuffer(), t.devFile.split('/').pop(), true, { unknownAsHukum: false });
+              if (r.id !== 'hukum') loaded++;
+            } catch {
+              // ignore
+            }
+          }
+          return loaded;
         }
 
         /** Silently attempt auto-loading default files over HTTP/HTTPS (Live Server, Pages, etc.) */
@@ -1314,6 +1538,131 @@ The binding handle is invalid. is seconds after t0.
           });
         }
 
+        // ---------------------------------------------------------------------
+        // Remix mode
+        // ---------------------------------------------------------------------
+        remixReady() {
+          return this.hasTrack() && this.library.size > 0;
+        }
+
+        /** Recognised remix songs in buffer time (config positions + per-file alignment offset). */
+        remixTracks() {
+          const out = [];
+          for (const t of this.remixConfig.tracks) {
+            const lib = this.library.get(t.id);
+            if (!lib) continue;
+            const d = lib.buffer.duration;
+            const off = lib.offset;
+            const hit = t.hit + off;
+            if (hit <= 1 || hit >= d) continue;
+            out.push({
+              id: t.id,
+              start: Math.max(0, t.start + off),
+              end: Math.min(d, t.end + off),
+              hit,
+              tail: t.tail,
+              duration: d,
+            });
+          }
+          return out;
+        }
+
+        bufferFor(id) {
+          return id === 'hukum' ? this.buffer : this.library.get(id) && this.library.get(id).buffer;
+        }
+
+        labelFor(id) {
+          if (id === 'hukum') return 'Hukum';
+          const t = this.remixConfig.tracks.find((x) => x.id === id);
+          return t ? t.label : id;
+        }
+
+        /**
+         * Plan + schedule a Remix session (Hukum opener -> shuffled songs -> final song's hit at 00:00).
+         * @param {number} remainingSec
+         * @param {{intro?: boolean, fadeIn?: number, seed?: number, forceFinal?: string}} opts
+         */
+        async startRemix(remainingSec, opts = {}) {
+          if (!this.remixReady()) return false;
+          this.stopSeamPreview();
+          this.killSession(0.2);
+          const epoch = ++this.epoch;
+
+          const ctx = this.ensureContext();
+          if (ctx.state !== 'running') {
+            try { await ctx.resume(); } catch {}
+          }
+          if (epoch !== this.epoch || ctx.state !== 'running') return false;
+          this.userPaused = false;
+          this.applyMasterGain();
+
+          const hk = this.getMarkers('full');
+          const tracks = this.remixTracks();
+          if (!hk || !tracks.length) return false;
+          const latency = this.latency();
+          const t0 = ctx.currentTime + 0.06;
+          const tPeak = ctx.currentTime + remainingSec - latency;
+          const R = tPeak - t0;
+          if (R <= 0.05) return false;
+
+          const rc = this.remixConfig;
+          const plan = HukumCore.planRemix(R, { S: hk.S, E: hk.E, duration: this.buffer.duration }, tracks, {
+            seed: opts.seed >>> 0,
+            intro: Boolean(opts.intro),
+            forceFinal: opts.forceFinal || null,
+            xf: rc.xf,
+            splice: rc.splice,
+            minOpener: rc.minOpener,
+            minLoopOpener: rc.minLoopOpener,
+            songFadeIn: rc.songFadeIn,
+            entryFade: opts.intro ? rc.entryFade : Math.max(rc.entryFade, opts.fadeIn || 0),
+          });
+          const session = { nodes: [], tPeak, latency, t0, items: plan.items, finalId: plan.finalId, mode: 'remix' };
+          this.scheduleItems(plan.items, t0, session);
+          this.session = session;
+          return true;
+        }
+
+        /** Schedule free-form items: each plays buffer[from..to] at t0+at with linear fade-in/out. */
+        scheduleItems(items, t0, holder) {
+          const ctx = this.ctx;
+          items.forEach((it, i) => {
+            const buffer = this.bufferFor(it.id);
+            if (!buffer) return;
+            const dur = it.to - it.from;
+            const startAt = t0 + it.at;
+            const endAt = startAt + dur;
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            src.buffer = buffer;
+            gain.gain.setValueAtTime(0, startAt);
+            gain.gain.linearRampToValueAtTime(1, startAt + Math.max(0.003, it.fadeIn));
+            gain.gain.setValueAtTime(1, Math.max(startAt + it.fadeIn, endAt - it.fadeOut));
+            gain.gain.linearRampToValueAtTime(0, endAt);
+            src.connect(gain);
+            gain.connect(this.masterGain);
+            src.start(startAt, Math.max(0, it.from), dur);
+            holder.nodes.push({ src, gain });
+            if (i === items.length - 1) {
+              src.onended = () => {
+                if (this.session === holder) this.session = null;
+              };
+            }
+          });
+        }
+
+        /** Id of the song you're hearing right now in a Remix session (the newest one sounding). */
+        nowPlaying() {
+          const s = this.session;
+          if (!s || !s.items || !this.ctx) return null;
+          const t = this.ctx.currentTime - s.latency - s.t0;
+          let cur = null;
+          for (const it of s.items) {
+            if (it.at <= t && t < it.at + (it.to - it.from)) cur = it;
+          }
+          return cur ? cur.id : s.items[0].id;
+        }
+
         /** Milliseconds until the planned hit is *heard*, from the audio clock. null = no live plan. */
         msToPeak() {
           if (!this.session || !this.ctx || this.userPaused || this.ctx.state !== 'running') return null;
@@ -1430,6 +1779,8 @@ The binding handle is invalid. is seconds after t0.
       // --- Instantiate Audio Engines ---
       const sfx = new UiSfxEngine();
       const music = new HukumMusicEngine(TRACK_CONFIG);
+      music.remixConfig = REMIX_CONFIG;
+      const STORAGE_REMIX_KEY = 'hukum_remix_mode';
 
       // Restore persisted preferences
       const initialFinaleMode = loadStoredString(STORAGE_FINALE_KEY, 'full') === 'reel' ? 'reel' : 'full';
@@ -1452,6 +1803,9 @@ The binding handle is invalid. is seconds after t0.
         completedFocusRounds: 0,
         muted: false,
         drawerOpen: false,
+        remix: loadStoredString('hukum_remix_mode', '0') === '1',
+        remixSeed: 0,
+        nowPlayingId: null,
         quoteIndices: {
           focus: 0,
           climax: -1,
@@ -1553,7 +1907,9 @@ The binding handle is invalid. is seconds after t0.
           const modeLabel = music.finaleMode === 'reel' ? 'Reel Drop' : 'Full Finale';
           inlineStatusDot.classList.remove('bg-zinc-600');
           inlineStatusDot.classList.add('bg-gold-400', 'shadow-[0_0_6px_rgba(245,200,76,0.85)]');
-          inlineStatusText.textContent = `${music.trackName} • ${modeLabel}`;
+          inlineStatusText.textContent = remixActive()
+            ? remixStatusText()
+            : `${music.trackName} • ${modeLabel}`;
         } else {
           drawerTrackStatus.textContent = 'No audio loaded';
           drawerTrackStatus.classList.add('text-zinc-500');
@@ -1564,6 +1920,75 @@ The binding handle is invalid. is seconds after t0.
           inlineStatusDot.classList.remove('bg-gold-400', 'shadow-[0_0_6px_rgba(245,200,76,0.85)]');
           inlineStatusText.textContent = 'Load Hukum Audio';
         }
+        updateRemixUI();
+      }
+
+      // --- Remix mode UI ---
+      const remixToggle = document.getElementById('remix-toggle');
+      const remixKnob = document.getElementById('remix-knob');
+      const remixList = document.getElementById('remix-list');
+
+      function remixActive() {
+        return state.remix && music.remixReady();
+      }
+
+      function remixStatusText() {
+        const id = state.mode === 'focus' && music.hasSession() ? state.nowPlayingId : null;
+        if (id) return `Remix • now: ${music.labelFor(id)}`;
+        return `Remix • Hukum + ${music.library.size} song${music.library.size === 1 ? '' : 's'}`;
+      }
+
+      function updateRemixUI() {
+        remixToggle.setAttribute('aria-checked', String(state.remix));
+        remixToggle.classList.toggle('bg-gold-500', state.remix);
+        remixToggle.classList.toggle('border-gold-400', state.remix);
+        remixToggle.classList.toggle('bg-zinc-800', !state.remix);
+        remixToggle.classList.toggle('border-zinc-700', !state.remix);
+        remixKnob.style.transform = state.remix ? 'translateX(18px)' : 'translateX(0)';
+        remixKnob.classList.toggle('bg-obsidian', state.remix);
+        remixKnob.classList.toggle('bg-zinc-400', !state.remix);
+
+        if (remixActive()) {
+          drawerMarkers.textContent =
+            `Remix • Hukum opener + ${music.library.size} song${music.library.size === 1 ? '' : 's'} • ` +
+            `${REMIX_CONFIG.xf}s crossfades • last song's hit on 00:00`;
+        }
+
+        // Finale mode only applies to Hukum-only sessions.
+        finaleModeButtons.forEach((b) => {
+          b.parentElement.classList.toggle('opacity-40', remixActive());
+          b.parentElement.title = remixActive() ? 'Remix mode: each song finishes on its own high point' : '';
+        });
+
+        const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+        const rows = [
+          { id: 'hukum', label: 'Hukum', loaded: music.hasTrack(), note: 'opens every session' },
+          ...REMIX_CONFIG.tracks.map((t) => ({ id: t.id, label: t.label, loaded: music.library.has(t.id), note: `hit ${fmt(t.hit)}` })),
+        ];
+        remixList.replaceChildren(...rows.map((r) => {
+          const li = document.createElement('li');
+          li.className = 'flex items-center gap-2 text-[11px]';
+          const dot = document.createElement('span');
+          dot.className = `w-1.5 h-1.5 rounded-full shrink-0 ${r.loaded ? 'bg-gold-400' : 'bg-zinc-700'}`;
+          const name = document.createElement('span');
+          name.className = `truncate ${r.loaded ? 'text-zinc-200' : 'text-zinc-500'}`;
+          name.textContent = r.label;
+          const note = document.createElement('span');
+          note.className = 'ml-auto shrink-0 text-zinc-500 tabular-nums';
+          note.textContent = r.loaded ? r.note : 'not loaded';
+          li.append(dot, name, note);
+          if (r.id !== 'hukum') {
+            const test = document.createElement('button');
+            test.type = 'button';
+            test.textContent = 'Test';
+            test.className = 'shrink-0 px-2 py-0.5 rounded-md border border-gold-500/40 text-gold-400 hover:bg-gold-500/15 disabled:opacity-30 disabled:cursor-not-allowed';
+            test.disabled = !r.loaded || !music.hasTrack();
+            test.title = `Run the last ${REMIX_CONFIG.testSeconds}s of a session ending on ${r.label}`;
+            test.addEventListener('click', () => runTestFinale(r.id));
+            li.append(test);
+          }
+          return li;
+        }));
       }
 
       function updateFinaleModeUI() {
@@ -1727,6 +2152,15 @@ The binding handle is invalid. is seconds after t0.
       // loading a file mid-session, or switching finale mode). Never replays the dialogue.
       let musicSyncBusy = false;
       let lastMusicSyncAt = 0;
+
+      /** Single entry point: Remix plan when Remix mode is on and ready, otherwise the Hukum-only plan. */
+      function startMusic(remainingSec, { intro = false, fadeIn = 0.4, forceFinal = null } = {}) {
+        if (remixActive() || (forceFinal && music.remixReady())) {
+          return music.startRemix(remainingSec, { intro, fadeIn, seed: state.remixSeed, forceFinal });
+        }
+        return music.startFocus(remainingSec, { intro, fadeIn });
+      }
+
       async function engageMusic({ intro = false, fadeIn = 0.4, force = false } = {}) {
         if (musicSyncBusy || !state.isRunning || state.mode !== 'focus' || !music.hasTrack()) return false;
         if (!force && (music.hasSession() || Date.now() - lastMusicSyncAt < 3000)) return false;
@@ -1734,9 +2168,18 @@ The binding handle is invalid. is seconds after t0.
         musicSyncBusy = true;
         try {
           const remainingSec = Math.max(0, state.endTime - Date.now()) / 1000;
-          return await music.startFocus(remainingSec, { intro, fadeIn });
+          return await startMusic(remainingSec, { intro, fadeIn, forceFinal: state.testFinal });
         } finally {
           musicSyncBusy = false;
+        }
+      }
+
+      function updateNowPlaying() {
+        if (!remixActive() || state.mode !== 'focus') return;
+        const id = music.nowPlaying();
+        if (id && id !== state.nowPlayingId) {
+          state.nowPlayingId = id;
+          inlineStatusText.textContent = remixStatusText();
         }
       }
 
@@ -1749,6 +2192,7 @@ The binding handle is invalid. is seconds after t0.
         if (state.mode === 'focus' && music.hasTrack() && !music.hasSession() && remainingMs > 1500) {
           engageMusic();
         }
+        updateNowPlaying();
 
         if (remainingMs <= 0) {
           state.remainingMs = 0;
@@ -1849,11 +2293,18 @@ The binding handle is invalid. is seconds after t0.
         }
 
         const fresh = !isResuming && !test;
+        if (!isResuming) {
+          // New shuffle per session; a resync later rebuilds the same order from this seed.
+          state.remixSeed = (Math.random() * 0x100000000) >>> 0;
+          state.testFinal = test ? options.forceFinal || null : null;
+          state.nowPlayingId = null;
+        }
         musicSyncBusy = true;
         try {
-          const ok = await music.startFocus(state.remainingMs / 1000, {
+          const ok = await startMusic(state.remainingMs / 1000, {
             intro: fresh,
             fadeIn: isResuming ? 0.4 : 0.01,
+            forceFinal: state.testFinal,
           });
           // A sub-bar silent pre-roll keeps the beat grid exact; fill it with the bass pulse.
           if (ok && fresh && music.session && music.session.preroll > 0.25) sfx.playStartPulse();
@@ -1978,39 +2429,60 @@ The binding handle is invalid. is seconds after t0.
         }
       }
 
-      // --- Test Finale: a short real session (lead-in + 6s), exactly what the last minute of a Pomodoro plays ---
-      async function runTestFinale() {
+      // --- Test Finale: a short real session ending exactly like a Pomodoro would ---
+      //   Hukum-only: lead-in + 6 s.  Remix: the last REMIX_CONFIG.testSeconds of a chosen (or random) song.
+      async function runTestFinale(trackId) {
         if (!music.hasTrack()) return;
         sfx.playClick();
+        const songId = typeof trackId === 'string'
+          ? trackId
+          : remixActive()
+            ? [...music.library.keys()][Math.floor(Math.random() * music.library.size)]
+            : null;
 
         switchMode('focus', true);
         const m = music.getMarkers();
-        const testSeconds = Math.ceil((m ? m.leadIn : 44) + 6);
+        const testSeconds = songId ? REMIX_CONFIG.testSeconds : Math.ceil((m ? m.leadIn : 44) + 6);
         state.totalDuration = testSeconds;
         state.remainingMs = testSeconds * 1000;
         updateClockUI();
 
         setDrawerOpen(false);
-        await startTimer({ test: true });
+        await startTimer({ test: true, forceFinal: songId });
       }
 
-      // --- File Loading Handler ---
-      async function handleFileSelection(file) {
-        if (!file) return;
+      // --- File Loading Handler (one or many files; each is recognised by fingerprint) ---
+      async function handleFileSelection(fileList) {
+        const files = [...(fileList || [])];
+        if (!files.length) return;
         drawerError.classList.add('hidden');
-        drawerTrackStatus.textContent = 'Decoding audio…';
+        drawerTrackStatus.textContent = files.length > 1 ? `Decoding ${files.length} files…` : 'Decoding audio…';
 
-        try {
-          await music.loadLocalFile(file);
-          updateAudioUI();
+        const unknown = [];
+        const failed = [];
+        let any = false;
+        for (const file of files) {
+          try {
+            // A lone unknown file still loads as "Hukum" (old behaviour); in a batch, skip it.
+            await music.loadLocalFile(file, { unknownAsHukum: files.length === 1 && !music.hasTrack() });
+            any = true;
+          } catch (err) {
+            if (err && err.notRecognised) unknown.push(file.name);
+            else failed.push(err && /shorter/.test(err.message) ? err.message : `${file.name}: could not decode`);
+          }
+        }
+        updateAudioUI();
+        if (any) {
           sfx.playClick();
           engageMusic({ force: true }); // join a Focus session that's already running
-        } catch (err) {
-          drawerError.textContent = err && /shorter/.test(err.message)
-            ? err.message
-            : 'Could not decode audio file. Try a standard .mp3 or .wav.';
+        }
+        const notes = [
+          ...failed,
+          ...(unknown.length ? [`Not recognised (skipped): ${unknown.join(', ')}`] : []),
+        ];
+        if (notes.length) {
+          drawerError.textContent = notes.join(' • ');
           drawerError.classList.remove('hidden');
-          updateAudioUI();
         }
       }
 
@@ -2096,8 +2568,7 @@ The binding handle is invalid. is seconds after t0.
       });
 
       audioFileInput.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (file) handleFileSelection(file);
+        handleFileSelection(e.target.files); // copies the list synchronously before we clear it
         e.target.value = '';
       });
 
@@ -2112,8 +2583,20 @@ The binding handle is invalid. is seconds after t0.
       audioDrawer.addEventListener('drop', (e) => {
         e.preventDefault();
         btnChooseFile.classList.remove('border-gold-400', 'text-gold-400');
-        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (file) handleFileSelection(file);
+        handleFileSelection(e.dataTransfer && e.dataTransfer.files);
+      });
+
+      // Remix mode toggle: re-plan a live/paused Focus session in the new mode (no dialogue replay).
+      remixToggle.addEventListener('click', () => {
+        sfx.playClick();
+        state.remix = !state.remix;
+        saveStoredString(STORAGE_REMIX_KEY, state.remix ? '1' : '0');
+        state.nowPlayingId = null;
+        updateAudioUI();
+        if (state.mode === 'focus' && music.hasSession()) {
+          music.dropSession(0.3);
+          if (state.isRunning) engageMusic({ force: true });
+        }
       });
 
       // Finale mode selector
@@ -2216,6 +2699,8 @@ The binding handle is invalid. is seconds after t0.
         if (!loaded && !music.hasTrack() && !state.isRunning && loadStoredString(STORAGE_HELP_SEEN_KEY, '') !== '1') {
           setHelpOpen(true);
         }
+        // Local testing (Live Server): also pick up ./remix-songs/*.mp3
+        return music.tryAutoLoadRemix().then((n) => { if (n) updateAudioUI(); });
       });
     })();
   </script>
