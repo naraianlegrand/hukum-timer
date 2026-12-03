@@ -163,8 +163,19 @@
       </div>
     </div>
 
-    <!-- Top-Right Minimal Controls: Music Drawer Toggle + Mute Toggle -->
+    <!-- Top-Right Minimal Controls: Help + Music Drawer Toggle + Mute Toggle -->
     <div class="flex items-center gap-2.5">
+      <!-- How it works -->
+      <button
+        id="btn-help"
+        type="button"
+        title="How it works"
+        aria-label="How it works"
+        class="w-10 h-10 rounded-full border border-zinc-800/90 bg-noir/80 text-zinc-300 hover:text-gold-400 hover:border-gold-500/45 flex items-center justify-center transition-all duration-200 active:scale-95 font-display text-base"
+      >
+        ?
+      </button>
+
       <!-- Music / Audio Drawer Button -->
       <button
         id="btn-music-drawer"
@@ -515,8 +526,53 @@
     <p class="basis-full mt-1.5 text-center normal-case tracking-normal text-[10px] text-zinc-700">
       Unofficial, non-commercial fan project. Not affiliated with Sun Pictures, Anirudh Ravichander or the makers of Jailer.
       No audio is hosted here: you bring your own.
+      <a href="./about/" class="ml-1 text-gold-500/70 hover:text-gold-400 underline-offset-2 hover:underline">About &amp; how it's built →</a>
     </p>
   </footer>
+
+  <!-- How-it-works modal -->
+  <div id="help-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div id="help-backdrop" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-[#0e0e13] border border-zinc-800/90 shadow-[0_24px_64px_rgba(0,0,0,0.85)] p-5 sm:p-7">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.3em] text-gold-500/80">How it works</p>
+          <h2 id="help-title" class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50 mt-1">Your Pomodoro, on Thalaivar's beat</h2>
+        </div>
+        <button id="btn-help-close" type="button" aria-label="Close" class="w-8 h-8 shrink-0 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <p class="mt-3 text-sm text-zinc-400 leading-relaxed max-w-2xl">
+        Load your own copy of <span class="text-zinc-200">Hukum</span> and start a Focus session. The dialogue opens, the beat loops for as long
+        as you work, and the song's finale hits <span class="text-gold-400">exactly when the clock reads 00:00</span>. The music is your timer.
+      </p>
+
+      <ol class="mt-5 grid sm:grid-cols-2 gap-4">
+        <li class="rounded-xl border border-zinc-800/90 bg-obsidian/70 overflow-hidden">
+          <img src="./assets/tutorial/step-1-open.webp" width="1280" height="720" loading="lazy" alt="The music button at the top right of the timer" class="w-full h-auto block border-b border-zinc-800/90" />
+          <p class="p-3 text-xs text-zinc-300 leading-relaxed"><span class="font-display text-gold-400 mr-1.5">01</span> Tap the <b class="text-zinc-100">music</b> button at the top right.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800/90 bg-obsidian/70 overflow-hidden">
+          <img src="./assets/tutorial/step-2-choose.webp" width="1280" height="720" loading="lazy" alt="Choose Audio File button in the audio drawer" class="w-full h-auto block border-b border-zinc-800/90" />
+          <p class="p-3 text-xs text-zinc-300 leading-relaxed"><span class="font-display text-gold-400 mr-1.5">02</span> <b class="text-zinc-100">Choose Audio File</b>, or drag your Hukum mp3 or wav onto the drawer. It stays on your device.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800/90 bg-obsidian/70 overflow-hidden">
+          <img src="./assets/tutorial/step-3-loaded.webp" width="1280" height="720" loading="lazy" alt="Track loaded, with finale mode options" class="w-full h-auto block border-b border-zinc-800/90" />
+          <p class="p-3 text-xs text-zinc-300 leading-relaxed"><span class="font-display text-gold-400 mr-1.5">03</span> It auto-syncs to the beat. Pick <b class="text-zinc-100">Full Finale</b> or <b class="text-zinc-100">Reel Drop</b>, and try <b class="text-zinc-100">Test Finale</b> for a 50-second preview.</p>
+        </li>
+        <li class="rounded-xl border border-zinc-800/90 bg-obsidian/70 overflow-hidden">
+          <img src="./assets/tutorial/step-4-focus.webp" width="1280" height="720" loading="lazy" alt="Timer running in the final minute with the ember glow" class="w-full h-auto block border-b border-zinc-800/90" />
+          <p class="p-3 text-xs text-zinc-300 leading-relaxed"><span class="font-display text-gold-400 mr-1.5">04</span> Hit <b class="text-zinc-100">Start</b> (or Space). The last minute glows ember, then the drop lands on 00:00.</p>
+        </li>
+      </ol>
+
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <a href="./about/" class="text-xs text-gold-400 hover:text-gold-400/80 underline-offset-2 hover:underline">The story &amp; the audio engine behind it →</a>
+        <button id="btn-help-done" type="button" class="py-2 px-5 rounded-full bg-gold-500 hover:bg-gold-400 text-obsidian font-display text-sm tracking-[0.16em] uppercase transition-colors">Got it</button>
+      </div>
+    </div>
+  </div>
 
   <script id="hukum-core">
     /**
@@ -1998,6 +2054,33 @@ The binding handle is invalid. is seconds after t0.
 
       drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
 
+      // How-it-works modal
+      const helpModal = document.getElementById('help-modal');
+      const STORAGE_HELP_SEEN_KEY = 'hukum_help_seen';
+      let helpReturnFocus = null;
+      function isHelpOpen() {
+        return !helpModal.classList.contains('hidden');
+      }
+      function setHelpOpen(open) {
+        if (open === isHelpOpen()) return;
+        if (open) {
+          setDrawerOpen(false);
+          helpReturnFocus = document.activeElement;
+          helpModal.classList.remove('hidden');
+          helpModal.classList.add('flex');
+          document.getElementById('btn-help-close').focus();
+        } else {
+          helpModal.classList.add('hidden');
+          helpModal.classList.remove('flex');
+          saveStoredString(STORAGE_HELP_SEEN_KEY, '1');
+          if (helpReturnFocus && helpReturnFocus.focus) helpReturnFocus.focus();
+        }
+      }
+      document.getElementById('btn-help').addEventListener('click', () => { sfx.playClick(); setHelpOpen(true); });
+      document.getElementById('btn-help-close').addEventListener('click', () => setHelpOpen(false));
+      document.getElementById('btn-help-done').addEventListener('click', () => { sfx.playClick(); setHelpOpen(false); });
+      document.getElementById('help-backdrop').addEventListener('click', () => setHelpOpen(false));
+
       btnInlineLoad.addEventListener('click', () => {
         sfx.playClick();
         if (!music.hasTrack()) {
@@ -2072,6 +2155,15 @@ The binding handle is invalid. is seconds after t0.
         // Leave browser shortcuts alone (Ctrl+R reload, Cmd+M minimise, …) and ignore key auto-repeat.
         if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
 
+        // While the help modal is open, only Esc does anything (Space/Enter work on its buttons).
+        if (isHelpOpen()) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            setHelpOpen(false);
+          }
+          return;
+        }
+
         if (e.key === 'Escape' && state.drawerOpen) {
           e.preventDefault();
           setDrawerOpen(false);
@@ -2120,6 +2212,10 @@ The binding handle is invalid. is seconds after t0.
       // Silently attempt auto-loading ./hukum.wav or ./hukum.mp3 if served over HTTP/HTTPS
       music.tryAutoLoad().then((loaded) => {
         if (loaded) updateAudioUI();
+        // First visit with no audio: show the walkthrough once.
+        if (!loaded && !music.hasTrack() && !state.isRunning && loadStoredString(STORAGE_HELP_SEEN_KEY, '') !== '1') {
+          setHelpOpen(true);
+        }
       });
     })();
   </script>

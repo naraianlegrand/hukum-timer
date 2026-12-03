@@ -3,6 +3,8 @@
 A noir Pomodoro timer that loops **Hukum** (Jailer, music by Anirudh Ravichander) on the beat
 and lands the song's finale exactly as the clock hits `00:00`.
 
+**Live:** https://naraianlegrand.github.io/hukum-timer/ · **Story & engine write-up:** [/about](https://naraianlegrand.github.io/hukum-timer/about/)
+
 **Bring your own audio.** This site hosts no music. Load your own copy of the track from the
 music button (top right) or drag it onto the audio drawer. The file stays in your browser and
 is never uploaded.

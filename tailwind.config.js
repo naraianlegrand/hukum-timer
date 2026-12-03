@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  // index.html holds both the markup and the JS that toggles classes at runtime, so one file covers both.
-  content: ['./index.html'],
+  // The pages hold both the markup and the JS that toggles classes at runtime.
+  content: ['./index.html', './about/index.html'],
   darkMode: 'class',
   theme: {
     extend: {

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>About • HUKUM — Tiger's Timer</title>
+  <meta name="description" content="Why I built a Pomodoro timer around Hukum from Jailer, and how its bar-locked Web Audio engine lands the song's finale exactly at 00:00." />
+  <meta name="theme-color" content="#070709" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070709'/%3E%3Cpath d='M8 24H56M11 24l3 12c1 3 3 4 6 4h4c4 0 6-3 7-6l1-5h0l1 5c1 3 3 6 7 6h4c3 0 5-1 6-4l3-12' fill='none' stroke='%23f5c84c' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../tailwind.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #070709;
+      background-image: radial-gradient(circle at 50% 0%, #0e0e14 0%, #070709 60%);
+      color: #e4e4e7;
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    ::selection { background: rgba(245, 200, 76, 0.28); color: #fff; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <header class="sticky top-0 z-20 border-b border-zinc-900 bg-obsidian/85 backdrop-blur">
+    <div class="max-w-4xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between">
+      <a href="../" class="flex items-center gap-2.5 group">
+        <svg class="w-8 h-4 text-gold-400" viewBox="0 0 64 26" fill="none" aria-hidden="true">
+          <path d="M2 6H62" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M6 6L9 19C10 22.5 13 24 17 24H21C25.5 24 28.5 21 29.5 16.5L31 9.5C31.3 8 32.7 8 33 9.5L34.5 16.5C35.5 21 38.5 24 43 24H47C51 24 54 22.5 55 19L58 6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span class="font-display text-lg font-bold tracking-[0.22em] text-zinc-100 group-hover:text-gold-400 transition-colors">HUKUM</span>
+      </a>
+      <nav class="flex items-center gap-4 sm:gap-6 text-xs text-zinc-400">
+        <a href="#story" class="hidden sm:inline hover:text-gold-400">Story</a>
+        <a href="#tutorial" class="hidden sm:inline hover:text-gold-400">How to use</a>
+        <a href="#engine" class="hidden sm:inline hover:text-gold-400">The engine</a>
+        <a href="#credits" class="hidden sm:inline hover:text-gold-400">Credits</a>
+        <a href="../" class="py-1.5 px-3.5 rounded-full bg-gold-500 hover:bg-gold-400 text-obsidian font-display tracking-[0.14em] uppercase text-[11px]">Open timer</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-5 sm:px-8 pb-20">
+
+    <!-- Hero -->
+    <section class="pt-14 sm:pt-20 pb-10">
+      <p class="text-[11px] uppercase tracking-[0.32em] text-gold-500/80">About</p>
+      <h1 class="font-display text-4xl sm:text-6xl font-bold tracking-[0.04em] text-zinc-50 mt-3 leading-[1.05]">
+        A Pomodoro timer where<br class="hidden sm:block" /> the music <span class="text-gold-400">is</span> the clock.
+      </h1>
+      <p class="mt-5 text-base sm:text-lg text-zinc-400 max-w-2xl leading-relaxed">
+        HUKUM loops the beat of Anirudh's <em>Hukum</em> for as long as you focus, then lands the song's finale on the
+        exact moment the timer hits <span class="mono text-gold-400">00:00</span>. No cut-off, no random fade: the drop <em>is</em> the alarm.
+      </p>
+    </section>
+
+    <!-- Story -->
+    <section id="story" class="scroll-mt-20 py-10 border-t border-zinc-900">
+      <h2 class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50">The story</h2>
+      <div class="mt-5 space-y-4 text-[15px] leading-relaxed text-zinc-300 max-w-2xl">
+        <p>
+          I was trying to focus on work, and like every Rajini fan, I had <em>Hukum</em> on repeat. That opening dialogue, then the
+          beat dropping in, just makes you sit up straight and get things done.
+        </p>
+        <p>
+          But my Pomodoro timer had no idea the song existed. It went off in the middle of a verse, or the song ended while I still
+          had ten minutes left. So I wanted a timer that felt like a mass scene building up: the loop keeps you locked in, and
+          when your time is up, the finale lands right on <span class="mono text-gold-400">00:00</span>, the way racing games
+          time their music to the finish line.
+        </p>
+        <p>
+          It started as a weekend project. It turned into a proper piece of audio engineering, because getting a song to land
+          <em>exactly</em> on a countdown of any length is a surprisingly hard problem. The <a href="#engine" class="text-gold-400 hover:underline underline-offset-2">engine section</a> below explains how it works.
+        </p>
+        <p class="text-zinc-400">Thalaivar style. Lock in, execute. 🕶️</p>
+      </div>
+    </section>
+
+    <!-- Tutorial -->
+    <section id="tutorial" class="scroll-mt-20 py-10 border-t border-zinc-900">
+      <h2 class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50">How to use it</h2>
+      <p class="mt-3 text-sm text-zinc-400 max-w-2xl leading-relaxed">
+        This site doesn't host any music. You bring your own copy of <em>Hukum</em> (mp3, m4a or wav). It plays straight from your
+        device and is never uploaded. Any rip works: the timer recognises the song and syncs it to the beat by itself.
+      </p>
+
+      <ol class="mt-7 grid sm:grid-cols-2 gap-5">
+        <li class="rounded-2xl border border-zinc-800/90 bg-noir overflow-hidden">
+          <img src="../assets/tutorial/step-1-open.webp" width="1280" height="720" loading="lazy" alt="The music button at the top right of the timer" class="w-full h-auto block border-b border-zinc-800/90" />
+          <div class="p-4">
+            <p class="font-display text-gold-400 tracking-[0.2em] text-xs">STEP 01</p>
+            <p class="mt-1 text-sm text-zinc-300">Open the timer and tap the <b class="text-zinc-100">music</b> button at the top right.</p>
+          </div>
+        </li>
+        <li class="rounded-2xl border border-zinc-800/90 bg-noir overflow-hidden">
+          <img src="../assets/tutorial/step-2-choose.webp" width="1280" height="720" loading="lazy" alt="Choose Audio File in the audio drawer" class="w-full h-auto block border-b border-zinc-800/90" />
+          <div class="p-4">
+            <p class="font-display text-gold-400 tracking-[0.2em] text-xs">STEP 02</p>
+            <p class="mt-1 text-sm text-zinc-300">Hit <b class="text-zinc-100">Choose Audio File</b>, or drag the song onto the drawer.</p>
+          </div>
+        </li>
+        <li class="rounded-2xl border border-zinc-800/90 bg-noir overflow-hidden">
+          <img src="../assets/tutorial/step-3-loaded.webp" width="1280" height="720" loading="lazy" alt="Track loaded with finale options and test buttons" class="w-full h-auto block border-b border-zinc-800/90" />
+          <div class="p-4">
+            <p class="font-display text-gold-400 tracking-[0.2em] text-xs">STEP 03</p>
+            <p class="mt-1 text-sm text-zinc-300">
+              Choose how 00:00 lands: <b class="text-zinc-100">Full Finale</b> (the song's 44-second ending) or <b class="text-zinc-100">Reel Drop</b> (the 19-second Instagram-reel drop).
+              <b class="text-zinc-100">Test Finale</b> previews it in under a minute.
+            </p>
+          </div>
+        </li>
+        <li class="rounded-2xl border border-zinc-800/90 bg-noir overflow-hidden">
+          <img src="../assets/tutorial/step-4-focus.webp" width="1280" height="720" loading="lazy" alt="The timer in its final minute with the ember glow" class="w-full h-auto block border-b border-zinc-800/90" />
+          <div class="p-4">
+            <p class="font-display text-gold-400 tracking-[0.2em] text-xs">STEP 04</p>
+            <p class="mt-1 text-sm text-zinc-300">
+              Press <b class="text-zinc-100">Start</b> or <span class="mono text-xs text-zinc-200">Space</span>. Pause whenever you need to; the music picks up exactly where it stopped.
+              The last minute turns ember, and the drop hits on 00:00.
+            </p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="mt-6 rounded-xl border border-zinc-800/80 bg-noir/70 p-4 text-sm text-zinc-400 grid sm:grid-cols-3 gap-3">
+        <p><span class="text-zinc-200">Focus / Break / Long Break</span>: 25 / 5 / 15 min, adjustable with ±5m while paused.</p>
+        <p><span class="text-zinc-200">Quotes</span>: Rajini lines that change with the timer state. Tap one (or press <span class="mono text-xs">N</span>) for the next.</p>
+        <p><span class="text-zinc-200">Shortcuts</span>: <span class="mono text-xs">Space</span> start/pause · <span class="mono text-xs">R</span> reset · <span class="mono text-xs">M</span> mute.</p>
+      </div>
+    </section>
+
+    <!-- Engine -->
+    <section id="engine" class="scroll-mt-20 py-10 border-t border-zinc-900">
+      <p class="text-[11px] uppercase tracking-[0.32em] text-gold-500/80">For developers</p>
+      <h2 class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50 mt-2">How the audio engine works</h2>
+      <p class="mt-4 text-[15px] text-zinc-300 max-w-2xl leading-relaxed">
+        The goal sounds simple: <em>loop a song for any length of time, then land a specific moment of it on 00:00</em>.
+        But sessions can be any length, people pause, phones lock, and nobody's copy of the song is quite the same file.
+        Here's how it all fits together. It's all vanilla JavaScript and the Web Audio API, with no runtime dependencies.
+      </p>
+
+      <!-- Timeline diagram: a real 25:00 Full Finale plan, drawn to scale -->
+      <figure class="mt-8 rounded-2xl border border-zinc-800/90 bg-noir p-4 sm:p-6">
+        <svg viewBox="0 0 1000 210" class="w-full h-auto" role="img" aria-labelledby="tl-title tl-desc">
+          <title id="tl-title">Audio plan for a 25-minute Full Finale session</title>
+          <desc id="tl-desc">1.3 seconds of silence, the 19.4-second intro dialogue, a whole-bar jump into the last 10 bars of the loop, then ten 60-bar loop laps, the last of which runs straight into the song's ending so the hit lands at 00:00.</desc>
+          <g font-family="Inter, sans-serif" font-size="12">
+            <!-- axis -->
+            <line x1="20" y1="120" x2="980" y2="120" stroke="#27272a" stroke-width="1" />
+            <!-- scale: 1500 s -> 960 px, 0.64 px/s, origin x=20 -->
+            <!-- preroll 0..1.34 -->
+            <rect x="20" y="96" width="1" height="24" fill="#3f3f46" />
+            <!-- intro 1.34..20.75 -->
+            <rect x="21" y="96" width="12.4" height="24" rx="2" fill="#a1a1aa" />
+            <!-- jump seg 20.75..44.28 -->
+            <rect x="33.6" y="96" width="15" height="24" rx="2" fill="#c79518" />
+            <!-- laps: 10 x 141.18 s = 90.35 px each, from 44.28 s (x=48.3) -->
+            <g fill="#e6b325">
+              <rect x="48.6" y="96" width="89.6" height="24" rx="2" />
+              <rect x="138.9" y="96" width="89.6" height="24" rx="2" />
+              <rect x="229.3" y="96" width="89.6" height="24" rx="2" />
+              <rect x="319.6" y="96" width="89.6" height="24" rx="2" />
+              <rect x="410.0" y="96" width="89.6" height="24" rx="2" />
+              <rect x="500.3" y="96" width="89.6" height="24" rx="2" />
+              <rect x="590.7" y="96" width="89.6" height="24" rx="2" />
+              <rect x="681.0" y="96" width="89.6" height="24" rx="2" />
+              <rect x="771.4" y="96" width="89.6" height="24" rx="2" />
+            </g>
+            <!-- final lap 1314.87..1500 incl. finale (185.1 s = 118.5 px); loop part 141.18 s = 90.4 px, finale part 44 s = 28.1 px -->
+            <rect x="861.7" y="96" width="89.9" height="24" rx="2" fill="#e6b325" />
+            <rect x="951.9" y="96" width="28.1" height="24" rx="2" fill="#ff3b30" />
+            <!-- splice ticks -->
+            <g stroke="#070709" stroke-width="1.5">
+              <line x1="33.5" y1="96" x2="33.5" y2="120" /><line x1="48.5" y1="96" x2="48.5" y2="120" />
+              <line x1="138.8" y1="96" x2="138.8" y2="120" /><line x1="229.2" y1="96" x2="229.2" y2="120" />
+              <line x1="319.5" y1="96" x2="319.5" y2="120" /><line x1="409.9" y1="96" x2="409.9" y2="120" />
+              <line x1="500.2" y1="96" x2="500.2" y2="120" /><line x1="590.6" y1="96" x2="590.6" y2="120" />
+              <line x1="680.9" y1="96" x2="680.9" y2="120" /><line x1="771.3" y1="96" x2="771.3" y2="120" />
+              <line x1="861.6" y1="96" x2="861.6" y2="120" />
+            </g>
+            <!-- 00:00 marker -->
+            <line x1="980" y1="70" x2="980" y2="150" stroke="#ff3b30" stroke-width="2" />
+            <text x="980" y="62" text-anchor="end" fill="#ff3b30" font-weight="600">00:00 · finale hit</text>
+
+            <!-- callouts -->
+            <line x1="27" y1="96" x2="27" y2="40" stroke="#52525b" />
+            <text x="31" y="36" fill="#d4d4d8">intro dialogue (19.4 s), after 1.3 s of silent pre-roll</text>
+            <line x1="41" y1="120" x2="41" y2="168" stroke="#52525b" />
+            <text x="45" y="182" fill="#d4d4d8">whole-bar jump at the beat drop (skips 50 bars)</text>
+            <text x="455" y="88" text-anchor="middle" fill="#a1a1aa">10 × 60-bar loop laps, each wrap phase-exact</text>
+            <text x="916" y="150" text-anchor="middle" fill="#a1a1aa">last lap → ending</text>
+
+            <!-- time labels -->
+            <g fill="#52525b" font-size="11">
+              <text x="20" y="140">0:00</text>
+              <text x="500" y="140" text-anchor="middle">12:30</text>
+              <text x="980" y="200" text-anchor="end">25:00</text>
+            </g>
+          </g>
+        </svg>
+        <figcaption class="mt-3 text-xs text-zinc-500">
+          The actual plan the engine builds for a 25:00 session, drawn to scale. Every segment is scheduled on the audio clock the moment you press Start.
+        </figcaption>
+      </figure>
+
+      <div class="mt-10 space-y-10">
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">01 · Measure the song, don't guess</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            My first loop points were picked by ear in Audacity, and every lap had a slight hiccup. So I analysed the track with
+            Python and numpy: an autocorrelation of the spectral flux for the tempo, and a cross-correlation of the waveform for the
+            loop length. <em>Hukum</em> runs at exactly <b class="text-zinc-100">102 BPM</b>, and its loop is exactly
+            <b class="text-zinc-100">60 bars = 141.17647 s = 6,225,882 samples</b>. My hand-picked loop was 136 ms short, about a quarter
+            of a beat, so the groove slipped every lap. The final loop points sit right on the drum hit at the start of a bar, so the hit covers the join.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">02 · Why the usual crossfade can't work</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            The obvious approach is to loop until <span class="mono text-sm">time left ≤ finale length</span>, then crossfade into the
+            finale. The trouble is that where the loop happens to be at that moment depends on how long the session is, so the crossfade
+            blends two grooves that are out of step. No crossfade length fixes that. The beat position is effectively decided the moment
+            you press Start, so that's where it has to be solved.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">03 · Plan backwards from 00:00</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            When you press Start, the engine works backwards from the moment the finale has to land. Whatever time is left over that's
+            smaller than one bar becomes a short silent pre-roll (or gets trimmed out of the track's leading silence). Whole loop laps fill
+            the rest, and the remaining whole bars are skipped in a single jump at the beat drop, which is where a cut sounds the most natural.
+          </p>
+          <pre class="mt-4 rounded-xl border border-zinc-800 bg-obsidian p-4 overflow-x-auto text-[12.5px] leading-relaxed text-zinc-300 mono"><code><span class="text-zinc-500">// R = seconds until 00:00, P = where the hit sits in the song</span>
+const eps      = mod(R - P, bar);           <span class="text-zinc-500">// sub-bar remainder → silent pre-roll</span>
+const Z        = (R - eps) - P;             <span class="text-zinc-500">// extra time vs. playing the song once</span>
+const laps     = Math.ceil(Z / loopLen);    <span class="text-zinc-500">// full 60-bar laps to add</span>
+const skipBars = (laps * loopLen - Z) / bar; <span class="text-zinc-500">// whole bars to jump at the drop</span></code></pre>
+          <p class="mt-3 text-sm text-zinc-400 max-w-2xl">
+            Every join then lands on the bar grid, either the loop wrap or a whole-bar jump, and the hit lands on 00:00. Short sessions
+            simply start partway through the song.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">04 · Schedule everything up front</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            Each segment becomes an <span class="mono text-sm">AudioBufferSourceNode</span> with
+            <span class="mono text-sm">start(when, offset, duration)</span>, timed precisely on the audio clock and joined with 12 ms
+            micro-crossfades. A 25-minute session is only 12 nodes. Since nothing waits on JavaScript timers, a throttled background tab
+            can't make the music late.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">05 · The audio clock <em>is</em> the timer</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            While music plays, the countdown reads <span class="mono text-sm">tPeak + outputLatency − ctx.currentTime</span> instead of
+            <span class="mono text-sm">Date.now()</span>. Pausing calls <span class="mono text-sm">AudioContext.suspend()</span>, which freezes
+            the music and the clock together, so they can never drift apart. Bluetooth latency is measured and taken into account. If the
+            OS interrupts the audio (a phone lock or a call), the timer switches to the wall clock and the music rejoins on the beat when it can.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">06 · Any copy of the song syncs itself</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            Everyone's file is a little different: MP3 encoders add delay, rips have extra silence, and phones decode at 48 kHz. The page carries a
+            2.4 KB fingerprint: the loudness curve, every 5 ms, of the 6 seconds around the beat drop. When you load a file, the engine
+            finds where that curve matches best (within ±3 s) and refines the result to a fraction of a 5 ms step. In tests it recovers known
+            offsets to within 0.01 ms, and it flags files that aren't the same version of the song.
+          </p>
+        </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">07 · Proving it</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            The sync logic is pure and has no DOM dependencies, so it runs in Node. A property test generates
+            <b class="text-zinc-100">20,434 sessions</b> from 2 seconds to 90 minutes and checks that the hit lands on 00:00, every join is on the
+            bar grid, and the pre-roll stays under one bar. End-to-end runs drive real headless Chrome over the raw DevTools Protocol (no Puppeteer)
+            and hook every <span class="mono text-sm">start()</span> call, including pausing halfway through a test finale.
+          </p>
+        </article>
+      </div>
+
+      <div class="mt-10 rounded-2xl border border-zinc-800/90 bg-noir p-5 grid sm:grid-cols-4 gap-4 text-sm">
+        <div><p class="text-[10px] uppercase tracking-[0.24em] text-zinc-500">Runtime</p><p class="mt-1 text-zinc-200">Vanilla JS, Web Audio API</p></div>
+        <div><p class="text-[10px] uppercase tracking-[0.24em] text-zinc-500">Styling</p><p class="mt-1 text-zinc-200">Tailwind CSS (prebuilt, 21 KB)</p></div>
+        <div><p class="text-[10px] uppercase tracking-[0.24em] text-zinc-500">Analysis</p><p class="mt-1 text-zinc-200">Python + numpy</p></div>
+        <div><p class="text-[10px] uppercase tracking-[0.24em] text-zinc-500">Hosting</p><p class="mt-1 text-zinc-200">Static on GitHub Pages</p></div>
+      </div>
+      <p class="mt-4 text-sm text-zinc-400">
+        Next up: a <a href="https://github.com/naraianlegrand/hukum-timer/blob/main/docs/remix-engine.md" class="text-gold-400 hover:underline underline-offset-2">remix engine</a>
+        that recognises several versions of Hukum and shuffles between them on the beat.
+      </p>
+    </section>
+
+    <!-- Credits -->
+    <section id="credits" class="scroll-mt-20 py-10 border-t border-zinc-900">
+      <h2 class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50">Thank you</h2>
+      <p class="mt-4 text-[15px] text-zinc-300 max-w-2xl leading-relaxed">
+        This whole thing exists because of the people who made <em>Hukum</em> and <em>Jailer</em>. All credit for the music and the film belongs to them:
+      </p>
+      <ul class="mt-5 grid sm:grid-cols-2 gap-3 text-sm">
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Rajinikanth</p><p class="text-zinc-400 mt-0.5">Thalaivar. The reason any of this hits the way it does.</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Anirudh Ravichander</p><p class="text-zinc-400 mt-0.5">Composed and sang <em>Hukum – Thalaivar Alappara</em>.</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Super Subu</p><p class="text-zinc-400 mt-0.5">Lyrics.</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Nelson Dilipkumar &amp; Sun Pictures</p><p class="text-zinc-400 mt-0.5">Director, and producer and music label of <em>Jailer</em> (2023).</p></li>
+      </ul>
+      <p class="mt-5 text-xs text-zinc-500 max-w-2xl leading-relaxed">
+        HUKUM — Tiger's Timer is an unofficial, non-commercial fan project. It isn't affiliated with or endorsed by any of the above, and it
+        doesn't host or distribute any audio: you play your own copy, locally in your browser. All rights belong to their respective owners.
+      </p>
+    </section>
+
+    <!-- Links -->
+    <section class="py-10 border-t border-zinc-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+      <div>
+        <p class="font-display text-xl tracking-[0.08em] text-zinc-100">Built by a Thalaivar fan.</p>
+        <p class="text-sm text-zinc-400 mt-1">Ideas, bugs or job opportunities: come say hi.</p>
+      </div>
+      <div class="flex flex-wrap gap-3 text-sm">
+        <a href="https://karthikeyanumesh.com" class="py-2 px-4 rounded-full border border-zinc-700 hover:border-gold-500/60 hover:text-gold-400 transition-colors">Website</a>
+        <a href="https://github.com/naraianlegrand" class="py-2 px-4 rounded-full border border-zinc-700 hover:border-gold-500/60 hover:text-gold-400 transition-colors">GitHub</a>
+        <a href="https://github.com/naraianlegrand/hukum-timer" class="py-2 px-4 rounded-full bg-gold-500 hover:bg-gold-400 text-obsidian font-medium transition-colors">Source code</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
