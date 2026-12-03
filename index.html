@@ -886,8 +886,8 @@ The binding handle is invalid. is seconds after t0.
 
     /**
      * REMIX_CONFIG — Remix mode (beta). Hukum opens every session (dialogue + flexible 60-bar loop),
-     * then these songs play in full, shuffled, with crossfades. Whichever song ends up last lands its
-     * `hit` exactly at 00:00. Positions measured from the reference mp3s (tempo grid + transient search);
+     * then these songs play in full, shuffled, with crossfades. Whichever song ends up last plays through
+     * its ending (from `leadFrom`) so its finish (`hit`) lands exactly at 00:00. Positions measured from the reference mp3s (tempo grid + transient search);
      * each copy a visitor loads is recognised and aligned via its own fingerprint (6 s around the hit).
      */
     const REMIX_CONFIG = {
@@ -897,7 +897,6 @@ The binding handle is invalid. is seconds after t0.
       minLoopOpener: 8,    // ...or this long when rejoining mid-session (no dialogue)
       songFadeIn: 1.5,     // incoming song fade-in during a crossfade
       entryFade: 0.3,      // fade when entering a song part-way
-      testSeconds: 25,     // per-song Test Finale length
       tracks: [
         {
           id: 'bindaas',
@@ -905,9 +904,10 @@ The binding handle is invalid. is seconds after t0.
           bpm: 151.003,
           start: 0.383,      // first audible sample
           end: 91.964,          // last audible sample (where a full play ends)
-          hit: 61.191,          // high point: heard exactly at 00:00 when this song finishes the session
+          leadFrom: 60.5,       // "start the end": from here the song runs into its finish
+          hit: 90.56,          // the finish (song's ending, ~-40 dB like Hukum's 204.539): heard exactly at 00:00
           duration: 95.782,
-          tail: 4,                  // seconds of ring-out (fading) after the hit
+          tail: 2,                  // seconds of fade after 00:00 (what's left is near-silent)
           devFile: './remix-songs/Bindaas x Hukum Theme.mp3',
           fingerprint: { t0: 56.691, hop: 0.005, data: '0906080b070d0906090a080c090a080a080b0705100e0a0b0908080d0d0c0c120a0b0f0c0a0b0f0e0e0d0f0b0b0e0f0b0c12090a0b10110e0d0d0d0a0b0a0e0d090a0a09090a080e080b0b080e100a0b090c0c0a090f090c0c080b0f080d13090f0e0b0d100c100b0c0c0c0d0c0d0b0a090c0d0b0d0a0c0a0d0f0e09100c0f0d0f0d0d0f0c0d0d0f0d0a0e0f0c0e0e0f0f110e0e100f110e110b0f100e10130e0c0d0f0d0b0e0c0d0d0e0c090c0b090a0b0a0b0c0b080d090910080a0c0c08090b0c0a0e080a0a10080b0c0b0b0b0b0e0b09120a090d0a080a080c0b0a0b090d0b0d0c090c0e060d0e060d09090b0d090c090d0a090c0c0a0d0d0b0e0e0a0f0b0d0d0f0c0f0b0f0e090a0b0c09090a0607070a0c060506060a0505050406070806070b080b0807070d0a0d090606090907070806080c090f0a0a0c0b090b0e0d100a090a0e0e0912120f0c100d0e0f0a0a0c100b100b0b110f0d0e10110c0e0b0809110d0c10090f0b0b0e100a13111214110e0f10130d11120f0e0f0c0c110f14120e1212130c101310100f0f101212151315151314131010130e1612171415150e140d170e15131513141213151413150e160e1415161513131010110f15131617141710131410160e1613171218131713151415101413121918151a13161514151412131612131210141212151615171116141b14181a171919191618151916131617191a1919191a171a161b171c181719161a171818171918181c161c161a161a1b1b1c1c1b1c1b1e1b1e1e181e1c17201c23191c1a1b1f1e1a1a1b1d1a201d1c1f1c1a1c1e1c1c1d1e1b1c1a1b1a1d1c1d1e1e211c1e1d1c1c1c1f211e21201e1e1e1e1e1c201b1b1d1e1d1d1d1c211e1f1f201e1e221d201c201f1f201d1f2220202222211e1d1e20221f1e22232021221f25231e2120211f201c21211f201c231f2120262121212320211d1e1e232022211f1d2122202522212329242223222127211f222220221f2121212322221e242021272521212324212621242424232425201e1c190c080d121115151619181b1b1d201e22242322211b1618191a151414151411111212101211101010101212131314131415141515130e0a0e1410141112121515151414131715141318171213121312111412120910101112121416131410161314111412121212111212120f0f1111110c0a0e100c0d0f0f11100f0e1213111314111112101216130b0c0e110e11121112121311131412121714110a070605060604060a090b0a0c0d0c0b0b0b0709060a050c0409050c050a060b09090c090e0f0c0d0b0c0d0c0d0f0a0d0d120f0c0b0f0a080a0a080e0c0c0c0d0a0f0b0a0d090c0b0b0a0e0a0b0d0b0a08060706040505060b0f0c0d0c0b0d0b0c0d0b0a0606060507060b09070806090a0a090a080a0b090809080e0b0a080b090a0d090c0d0a0b0a0a0c0a0a0b0a0d0d0a0c0c0b0c0c0b0b0c0c0c0b0c090706060505050505070706090b09080b080b07080608070805080507070a0609070a0b0a090c0a0b0c090c0a0c0f0c0e0e0c0c0a0d0c080809080908080a090b09080b0a0a0b0a0b0b0b0c0a0c0d0b090706060405060606090a0a0a0b0b0b0e0b0c0d090c090807060507070708070b070a080706070a09080a0b0a0a0b0a0b0a0b0c0b0b0c110b0c120d0d11' }
         },
@@ -917,9 +917,10 @@ The binding handle is invalid. is seconds after t0.
           bpm: 92.001,
           start: 0.264,      // first audible sample
           end: 200.631,          // last audible sample (where a full play ends)
-          hit: 165.653,          // high point: heard exactly at 00:00 when this song finishes the session
+          leadFrom: 165.0,       // "start the end": from here the song runs into its finish
+          hit: 199.87,          // the finish (song's ending, ~-40 dB like Hukum's 204.539): heard exactly at 00:00
           duration: 204.15,
-          tail: 4,                  // seconds of ring-out (fading) after the hit
+          tail: 2,                  // seconds of fade after 00:00 (what's left is near-silent)
           devFile: './remix-songs/One Name.mp3',
           fingerprint: { t0: 161.153, hop: 0.005, data: '0a0d0d080b0c0f0b0a11090d0e0b0d0c0f090d0b090b0a0e0a0e0a0c0d0e0d0e0f130c0e0e0c0f0c100c0c0e0a0d0c0d0e0d130c100a08080a0c0a0a0b0a0d090b0c0c0c0c0d0c0c0d0a0c0b0c0d0c0d0c0c0b0b0c0a0c0e0c0b090c090c0b0a0c0c0c0b0c0e090e0c0b0c0e0c0c0d0f0a0e0b0b0a060908090a0b080a090b0c0b0a0e0d0e0b0b100c110f11110d110d0e100c0e0e130a0e0d0c0e09090f0a0b0b0c0d0b0f0c0c0a0b0c0a0c0b0a0a090c0a0d0b0c0a0a0b0a0b09080a080a0b0b0a090b09090e0a0c0a0d0a0b0c0a0b0d0c0d0a0d0a0d0e0b0d0d0c0b0a090b090b080b0b0f0e0f0e0c100e100e0b110d0d0c0e100e120b0c07090a05030b0e06060b100806080c130c0c07080b0a0e12100e0f0d0b0e0a0c0a0a0c0a0b0a0a0c0b0b0a0e0d0f0e121012121415151714191717101414161112100f0f0d0d0e0b0c0c0a0b0c0b0b0c0d0c0d0f0d0f120f1110100e0f0f120f0f100d0f0f0f100f10111010110e100f0e0f0f0e0f0f0f0e100e0f12110f0f1113100b0a0c0a09080909090a0b0c0c0a0d0b0b0f0d100d10100e0e0d0c0f0e10110f10111312110f10100e100b0d0c0c0b0d0c0c0c0a0a0a0b0e0f110e0e100e0e0d0f0f0f0e0e0c0e0e0e0e100e0f1011111011110f1011100b0d110c0e090a0e0b0b090a0c0a0b0d0c0e0d0e0c100e0f0e0e0f10111010111111101111120e141011100a0d0e08070909070a0b0a0b09080e0a0c0c0d0b0a0f0b100d0e1210100e0f0f100f111211111410111211111114141312121413101213110f13111212111210110f0f0c100e0d0e0e0e0e0f0e0e0e0e0f0e0f0e0f0f0e1010101210110f111211131312141312120f0f130e0f0e0d10100e0f0f100f0f1214111313141212100e100903090c0c08070b09090a0b0b0a0a09090b0907070a0807090d0807080a08090d0908081009090b0a080b0c090a1309080f0a080c0b090b0b08090b090a0b080909080b08070b0a0a08070c090a09090a090c090a09080a0a0809090a09080a080b080a0809090a0a0909090a0a0a09080a080a0b080d070b080a0d070c0d070f090a0605090b0909050707080707090b090a09080a0707090a0d0e090b06080609060806080709070b0a0e080f070d060b0609050a0509050a050a060a070a07090809070a0809090a0a0a0c090b0b0f1613141514171512141716161915151a161917181816181a1c1a171d19161a1b171a1c1a1b1d18181a1c1719161413130d0e0b0b06060809080606080806070a0b0d0a0d0d0a0c090a090c080a070e070a080c070b0609070b060a070a060807080609070706080807100f0f160d1010100f0e0d0e0904090b0b09060a080709080c10100f0e0c100d0d0b0e090e070c080b060c0809070a07090808070708070706070709050805080408050a050b050b050a060a070b060b080d090e080c090e10151514171518171816151a171814110c0d0b0d0e0e0f0e0d0d0d0d0e0f0d0d0c0d0f0c0f10131615171719181a18181616151211110c0506090b08080609080807090c0c0c0c0d090c090908080909080a080b070c070a070c070e060b060b060c050b050c050c0b0d100e0f100f1110110f131112100e06050b0c0b0807090a07070a0d121111100b120b11080c0a0e0812070e0911070f070f0611060c' }
         },
@@ -929,9 +930,10 @@ The binding handle is invalid. is seconds after t0.
           bpm: 88.003,
           start: 0.015,      // first audible sample
           end: 193.58,          // last audible sample (where a full play ends)
-          hit: 160.879,          // high point: heard exactly at 00:00 when this song finishes the session
+          leadFrom: 161.0,       // "start the end": from here the song runs into its finish
+          hit: 190.52,          // the finish (song's ending, ~-40 dB like Hukum's 204.539): heard exactly at 00:00
           duration: 197.088,
-          tail: 4,                  // seconds of ring-out (fading) after the hit
+          tail: 2,                  // seconds of fade after 00:00 (what's left is near-silent)
           devFile: './remix-songs/Tiger Muthuvel Pandian.mp3',
           fingerprint: { t0: 156.379, hop: 0.005, data: '09090a0808070c0a0d0d0d0a0a080909090d0b0a080c0b080a0b0908090b07080a080b0b0509080a0d0509090b0a060a07090806090b0c0b0a0a090b0a0d0b0c0d0a0a08090b09090f0b0e0d0c0f0d0a0d0e0c0f0e0b0b090c0c0b0c0b090c090c0708090c0a0a0b090b0b0a0d0c0b0e090b0b080b0d090d0a100c0a0e0c0c090a0e070a09080b080a0b0b08080a0a0a090a080e09090c080d0e0b0e09090c08090a070b080b0a0a08080a07050b0406070b0a080608080508070a0908080708090b0507070a0906080608070b06090b070a060b090a060c070c0c080b0b0d0b0b0b09080a0e0b090b06090b0a090909090c0c0b0b0a0c0b0d0a0d090c0e0c0b080b0c0a0d0e0a0c0a0a0a080a0a0b08090707090a0708080a09080a0b080c0b0709090b0908090a0e07070b080a08090606090709070b0a0a08070a090d0b080a0a0809070b0d09080b09070b070807070709090709090b060c09070c0c08090c0c0a0d09090c0c0c0b0b0c0c0a0b08080608080509070608080c0a0808090c07070708090b0a0a090a09090d090c0e0f0a0a0709090d09090a090a0c08060b070709080f090a0b080b0c080a0a0b0e0d080c0a050c040404080505070608090a08080607080a0c0a070b0704040e090a0a0d0d080907070e090908060908070a0a0908080d0c0b0708080808090808080505090e0a0908070506050708070609070805080708050905060508080504050806080b0c08080b0d0706090707060607060a06070607080a0708060a0908070e050704070d0909070a08080707070409070a070c0607090a0a070406080906080b08090509060704070a0a0c09090c070a0a0d080607070a080c0609080c080b0b090b0d0b080605050a090c0d070b060a070707070c080b07090d0c080a080a070a0d0809050a0707080c070607070a060906090508060e0a09070d09070f060b090e08080809060a080b09080707070c0d0909070b06080607090607060a08070a07090b060b08080d070b090a0807090a080a0a090807080807080b0d060708080a080709070c070708060909080a090708080c080e080b080c070b0a090a0c0a070c090c080e08080906060c0c09090b0b0e08080c0c0c070a0908070a0809070a080a0707080a0b0809080a09090b0c0b0a0a0806090d080a0708070b0809090b09080709060805070507060b070709060606080b070508080605090a0a090a090f090a090b080a0708090d090b0a0a09080909090608080b06080608060506060708090606060806090907070708070906060a080907080b0d0a0b0a070a07070808090c06070807070909070b090908090a0607080a0b0809080a0a0a070707080605090709060a080608060607080607060808090708070c0808080b090807080a0909070807090a080a0907070909080a08070a090a090709090a0a08070908090806080c090a09070804070805060505080606070608080906070a0709070b0a070909060b0c0d0b0b03080608070c0b090809040b0d0b0a0c0d0f0e0c090a0c0b07080d0f0a0a0d120b0f09080d090b080b090b0c0a0d0d0b0b0c0d0c0d0d0f0c0b080b070c0b0a090b0b0c0d0f100e0d0b0d0c0e12110f100e0e080e09080c0a0b0e0e0c0a0c0a0d080b07090a0b080a0a080b0a0b090c06' }
         }
@@ -1963,7 +1965,7 @@ The binding handle is invalid. is seconds after t0.
         const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
         const rows = [
           { id: 'hukum', label: 'Hukum', loaded: music.hasTrack(), note: 'opens every session' },
-          ...REMIX_CONFIG.tracks.map((t) => ({ id: t.id, label: t.label, loaded: music.library.has(t.id), note: `hit ${fmt(t.hit)}` })),
+          ...REMIX_CONFIG.tracks.map((t) => ({ id: t.id, label: t.label, loaded: music.library.has(t.id), note: `ending ${fmt(t.leadFrom)}→${fmt(t.hit)}` })),
         ];
         remixList.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
@@ -1983,7 +1985,7 @@ The binding handle is invalid. is seconds after t0.
             test.textContent = 'Test';
             test.className = 'shrink-0 px-2 py-0.5 rounded-md border border-gold-500/40 text-gold-400 hover:bg-gold-500/15 disabled:opacity-30 disabled:cursor-not-allowed';
             test.disabled = !r.loaded || !music.hasTrack();
-            test.title = `Run the last ${REMIX_CONFIG.testSeconds}s of a session ending on ${r.label}`;
+            test.title = `Play ${r.label}'s ending, from your start point to its finish on 00:00`;
             test.addEventListener('click', () => runTestFinale(r.id));
             li.append(test);
           }
@@ -2430,7 +2432,7 @@ The binding handle is invalid. is seconds after t0.
       }
 
       // --- Test Finale: a short real session ending exactly like a Pomodoro would ---
-      //   Hukum-only: lead-in + 6 s.  Remix: the last REMIX_CONFIG.testSeconds of a chosen (or random) song.
+      //   Hukum-only: lead-in + 6 s.  Remix: a song's ending, from its leadFrom to its finish.
       async function runTestFinale(trackId) {
         if (!music.hasTrack()) return;
         sfx.playClick();
@@ -2442,7 +2444,9 @@ The binding handle is invalid. is seconds after t0.
 
         switchMode('focus', true);
         const m = music.getMarkers();
-        const testSeconds = songId ? REMIX_CONFIG.testSeconds : Math.ceil((m ? m.leadIn : 44) + 6);
+        // Remix song: start exactly at its "start the end" point, so the test is the song's real ending.
+        const song = songId && REMIX_CONFIG.tracks.find((t) => t.id === songId);
+        const testSeconds = song ? song.hit - song.leadFrom : Math.ceil((m ? m.leadIn : 44) + 6);
         state.totalDuration = testSeconds;
         state.remainingMs = testSeconds * 1000;
         updateClockUI();

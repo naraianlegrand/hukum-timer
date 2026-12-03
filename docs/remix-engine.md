@@ -6,15 +6,15 @@ A simpler first step than the full design below:
 
 - **Toggle** in the audio drawer. Hukum always opens (the dialogue plus its flexible 60-bar loop),
   then recognised songs play **in full, shuffled**, with 5 s crossfades. Whichever song ends up
-  last has its **high point** land exactly on `00:00`, then rings out for 4 s.
+  last plays through its ending and **finishes exactly on `00:00`**, the same way Hukum's Full Finale does.
 - **Planned backwards** (`HukumCore.planRemix`): the final song's hit is fixed to 00:00, whole songs
   fill the time before it, and Hukum's loop absorbs the leftover. Hukum's exit is a crossfade, so it
   has no beat constraint. The shuffle uses a per-session seed, so a resync rebuilds the same plan.
 - **Recognition:** every song has its own 6 s fingerprint around its hit. Friends select all their
   files at once, each file is matched and aligned, and unknown files are skipped.
-- **Per-song Test** buttons play the last 25 s of a session that ends on that song.
-- Song map: Bindaas x Hukum Theme (151 BPM, hit 1:01.19), One Name (92 BPM, hit 2:45.65),
-  Tiger Muthuvel Pandian (88 BPM, hit 2:40.88).
+- **Per-song Test** buttons play each song's ending, from its "start the end" point to the finish on 00:00.
+- Song map ("start the end" → finish on 00:00): Bindaas x Hukum Theme (151 BPM, 1:00.5 → 1:30.56),
+  One Name (92 BPM, 2:45.0 → 3:19.87), Tiger Muthuvel Pandian (88 BPM, 2:41.0 → 3:10.52).
 - Tests: 8,193 property-tested remix plans, plus end-to-end runs in headless Chrome.
 
 ## Next: any song, not just recognised ones
