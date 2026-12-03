@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>25:00 • HUKUM</title>
+  <meta name="description" content="HUKUM — Tiger's Timer. A noir Pomodoro timer that loops your own copy of Hukum on the beat and lands the finale exactly at 00:00. Unofficial fan project." />
+  <meta name="theme-color" content="#070709" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070709'/%3E%3Cpath d='M8 24H56M11 24l3 12c1 3 3 4 6 4h4c4 0 6-3 7-6l1-5h0l1 5c1 3 3 6 7 6h4c3 0 5-1 6-4l3-12' fill='none' stroke='%23f5c84c' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS (prebuilt: `npm run build` after changing classes) -->
+  <link rel="stylesheet" href="tailwind.css" />
+
+  <!-- Google Fonts: Oswald (cinematic massive clock & headers) + Inter (crisp UI & translations) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base matte obsidian canvas */
+    body {
+      background-color: #070709;
+      background-image: radial-gradient(circle at 50% 0%, #0e0e14 0%, #070709 68%);
+      color: #f4f4f5;
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    /* Massive zero-jitter tabular countdown clock */
+    .clock-digits {
+      font-size: clamp(5.25rem, 18vw, 12.25rem);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 0.94;
+    }
+
+    /* Breathing ambient radial glow behind clock */
+    @keyframes breatheGold {
+      0%, 100% {
+        opacity: 0.16;
+        transform: translate(-50%, -50%) scale(0.94);
+      }
+      50% {
+        opacity: 0.30;
+        transform: translate(-50%, -50%) scale(1.08);
+      }
+    }
+
+    @keyframes breatheEmber {
+      0%, 100% {
+        opacity: 0.25;
+        transform: translate(-50%, -50%) scale(0.95);
+      }
+      50% {
+        opacity: 0.48;
+        transform: translate(-50%, -50%) scale(1.13);
+      }
+    }
+
+    .ambient-glow {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(90vw, 600px);
+      height: min(90vw, 370px);
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(245, 200, 76, 0.34) 0%, rgba(230, 179, 37, 0.09) 46%, rgba(7, 7, 9, 0) 72%);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0.10;
+      transition: opacity 0.6s ease, background 0.8s ease;
+      z-index: 0;
+    }
+
+    .ambient-glow.running {
+      animation: breatheGold 4.2s ease-in-out infinite;
+    }
+
+    .ambient-glow.ember-mode {
+      background: radial-gradient(circle, rgba(255, 59, 48, 0.44) 0%, rgba(200, 35, 51, 0.15) 48%, rgba(7, 7, 9, 0) 72%);
+      animation: breatheEmber 2.1s ease-in-out infinite;
+    }
+
+    /* Smooth zero-layout-shift quote transition */
+    .quote-stage {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .quote-hidden {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+
+    /* Custom sleek range slider for volume */
+    input[type="range"].hukum-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #27272a;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].hukum-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #f5c84c;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(245, 200, 76, 0.55);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].hukum-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+    input[type="range"].hukum-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: none;
+      border-radius: 9999px;
+      background: #f5c84c;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(245, 200, 76, 0.55);
+    }
+
+    /* Audio drawer entrance animation */
+    .drawer-panel {
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .drawer-closed {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+      pointer-events: none;
+    }
+
+    ::selection {
+      background: rgba(245, 200, 76, 0.28);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between items-center px-4 sm:px-6 py-5 sm:py-7 select-none">
+
+  <!-- Top Minimalist Header: Brand Emblem Left, Music + Mute Icons Right -->
+  <header class="w-full max-w-4xl flex items-center justify-between z-20 relative">
+    <!-- Top-Left Brand Emblem -->
+    <div class="flex items-center gap-3">
+      <!-- Geometric Aviator Sunglasses SVG -->
+      <svg class="w-9 h-4 sm:w-10 sm:h-5 text-gold-400 drop-shadow-[0_0_8px_rgba(245,200,76,0.35)] shrink-0" viewBox="0 0 64 26" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M2 6H62" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M6 6L9 19C10 22.5 13 24 17 24H21C25.5 24 28.5 21 29.5 16.5L31 9.5C31.3 8 32.7 8 33 9.5L34.5 16.5C35.5 21 38.5 24 43 24H47C51 24 54 22.5 55 19L58 6" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M27 10H37" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <div class="flex flex-col leading-none">
+        <h1 class="font-display text-xl sm:text-2xl font-bold tracking-[0.24em] text-zinc-100">
+          HUKUM
+        </h1>
+        <span class="text-[9px] sm:text-[10px] font-medium tracking-[0.34em] text-gold-500/75 uppercase mt-0.5">
+          Tiger's Timer
+        </span>
+      </div>
+    </div>
+
+    <!-- Top-Right Minimal Controls: Music Drawer Toggle + Mute Toggle -->
+    <div class="flex items-center gap-2.5">
+      <!-- Music / Audio Drawer Button -->
+      <button
+        id="btn-music-drawer"
+        type="button"
+        title="Hukum Audio Engine"
+        aria-label="Open Hukum Audio Settings"
+        aria-expanded="false"
+        class="relative w-10 h-10 rounded-full border border-zinc-800/90 bg-noir/80 text-zinc-300 hover:text-gold-400 hover:border-gold-500/45 flex items-center justify-center transition-all duration-200 active:scale-95"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <!-- Tiny gold status dot when audio track is loaded -->
+        <span
+          id="music-loaded-dot"
+          class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-gold-400 shadow-[0_0_8px_rgba(245,200,76,0.95)]"
+        ></span>
+      </button>
+
+      <!-- Mute Toggle Button -->
+      <button
+        id="btn-sound"
+        type="button"
+        title="Mute / Unmute (M)"
+        aria-label="Toggle Sound"
+        class="w-10 h-10 rounded-full border border-zinc-800/90 bg-noir/80 text-gold-400 hover:border-gold-500/45 flex items-center justify-center transition-all duration-200 active:scale-95"
+      >
+        <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+        <svg id="icon-sound-off" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Sleek Toggleable Audio Drawer (Hidden by Default) -->
+    <div
+      id="audio-drawer"
+      role="dialog"
+      aria-label="Hukum Audio Settings"
+      class="drawer-panel drawer-closed absolute right-0 top-14 w-[min(92vw,372px)] rounded-2xl bg-[#0e0e13]/95 border border-zinc-800/90 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] p-5 z-40"
+    >
+      <!-- Drawer Header -->
+      <div class="flex items-center justify-between pb-3.5 border-b border-zinc-800/80">
+        <div class="flex items-center gap-2">
+          <span class="w-1.5 h-4 rounded-full bg-gold-400"></span>
+          <h2 class="font-display text-sm tracking-[0.18em] uppercase text-zinc-100">
+            Hukum Audio Engine
+          </h2>
+        </div>
+        <button
+          id="btn-close-drawer"
+          type="button"
+          aria-label="Close Audio Settings"
+          class="w-7 h-7 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 1. Track Status & File Picker -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-medium">Track</span>
+          <span id="drawer-track-status" class="text-xs text-zinc-500 truncate max-w-[215px]">
+            No audio loaded
+          </span>
+        </div>
+
+        <input
+          id="audio-file-input"
+          type="file"
+          accept="audio/*"
+          class="hidden"
+        />
+
+        <button
+          id="btn-choose-file"
+          type="button"
+          class="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-zinc-700 hover:border-gold-400/70 bg-obsidian/70 hover:bg-zinc-900/80 text-xs font-medium text-zinc-200 hover:text-gold-400 flex items-center justify-center gap-2 transition-all duration-200"
+        >
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span id="btn-choose-file-label">Choose Audio File (.wav / .mp3)</span>
+        </button>
+        <p id="drawer-error" class="hidden mt-1.5 text-[11px] text-ember-500"></p>
+        <p class="mt-2 text-[10.5px] leading-relaxed text-zinc-500">
+          Bring your own copy of <span class="text-zinc-300">Hukum</span> (Jailer). Any rip auto-syncs to the beat grid.
+          The file never leaves your device; nothing is uploaded.
+        </p>
+      </div>
+
+      <!-- 2. Finale Mode Toggle -->
+      <div class="mt-4">
+        <span class="block text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-medium mb-2">
+          00:00 Finale Drop
+        </span>
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-zinc-800/80">
+          <button
+            id="finale-mode-full"
+            type="button"
+            data-finale="full"
+            class="finale-mode-btn py-2 px-2.5 rounded-lg text-[11px] font-medium transition-all duration-200 bg-gold-500 text-obsidian shadow-[0_0_12px_rgba(230,179,37,0.28)]"
+          >
+            Full Finale <span class="opacity-75">(0:44)</span>
+          </button>
+          <button
+            id="finale-mode-reel"
+            type="button"
+            data-finale="reel"
+            class="finale-mode-btn py-2 px-2.5 rounded-lg text-[11px] font-medium transition-all duration-200 text-zinc-400 hover:text-zinc-200"
+          >
+            Reel Drop <span class="opacity-75">(0:19)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Volume Slider -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between mb-2">
+          <label for="volume-slider" class="text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-medium">
+            Music Volume
+          </label>
+          <span id="volume-value" class="text-xs font-medium text-gold-400 tabular-nums">80%</span>
+        </div>
+        <input
+          id="volume-slider"
+          type="range"
+          min="0"
+          max="100"
+          value="80"
+          class="hukum-slider w-full"
+        />
+      </div>
+
+      <!-- 4. Instant Test Controls -->
+      <div class="mt-4 pt-3.5 border-t border-zinc-800/80">
+        <span class="block text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-medium mb-2">
+          Instant Verification
+        </span>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-test-finale"
+            type="button"
+            disabled
+            class="py-2 px-3 rounded-xl text-xs font-medium border border-gold-500/40 bg-gold-500/10 text-gold-400 hover:bg-gold-500/20 disabled:opacity-35 disabled:cursor-not-allowed transition-all duration-200 active:scale-95"
+          >
+            Test Finale
+          </button>
+          <button
+            id="btn-test-seam"
+            type="button"
+            disabled
+            class="py-2 px-3 rounded-xl text-xs font-medium border border-zinc-700 bg-zinc-900/90 text-zinc-200 hover:border-zinc-500 disabled:opacity-35 disabled:cursor-not-allowed transition-all duration-200 active:scale-95"
+          >
+            Test Loop Seam
+          </button>
+        </div>
+        <p id="seam-preview-hint" class="hidden mt-2 text-[11px] text-gold-400/90 text-center">
+          Previewing loop seam…
+        </p>
+      </div>
+
+      <!-- 5. Compact Read-Only Timestamp Summary -->
+      <div class="mt-4 pt-3 border-t border-zinc-800/70">
+        <p id="drawer-markers" class="text-[10px] leading-relaxed text-zinc-500 text-center tabular-nums">
+          102 BPM • Loop 60 bars • load a track to see its sync map
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Click-away Backdrop when Drawer is Open -->
+  <div id="drawer-backdrop" class="hidden fixed inset-0 z-10 bg-black/35 backdrop-blur-[1px]"></div>
+
+  <!-- Main Centerpiece -->
+  <main class="w-full max-w-2xl flex flex-col items-center justify-center my-auto py-4 z-10">
+
+    <!-- Minimal Pill Mode Switcher -->
+    <nav aria-label="Timer Modes" class="inline-flex items-center p-1 rounded-full bg-noir/90 border border-zinc-800/80 backdrop-blur-sm mb-7 sm:mb-9">
+      <button
+        id="mode-focus"
+        data-mode="focus"
+        class="mode-btn px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-medium tracking-wide transition-all duration-200 bg-gold-500 text-obsidian shadow-[0_0_16px_rgba(230,179,37,0.28)]"
+      >
+        Focus
+      </button>
+      <button
+        id="mode-break"
+        data-mode="break"
+        class="mode-btn px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-medium tracking-wide transition-all duration-200 text-zinc-400 hover:text-zinc-200"
+      >
+        Break
+      </button>
+      <button
+        id="mode-longBreak"
+        data-mode="longBreak"
+        class="mode-btn px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-medium tracking-wide transition-all duration-200 text-zinc-400 hover:text-zinc-200"
+      >
+        Long Break
+      </button>
+    </nav>
+
+    <!-- Massive Clock Container with Breathing Ambient Glow -->
+    <div class="relative w-full flex flex-col items-center justify-center">
+      <div id="ambient-glow" class="ambient-glow"></div>
+
+      <!-- Huge Tabular Clock + Subtle -5m / +5m Adjusters -->
+      <div class="relative z-10 flex items-center justify-center gap-3 sm:gap-6">
+        <button
+          id="btn-minus"
+          type="button"
+          title="Subtract 5 minutes"
+          aria-label="Subtract 5 minutes"
+          class="adjust-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-zinc-800 bg-noir/75 text-zinc-400 hover:text-gold-400 hover:border-gold-500/45 flex items-center justify-center text-xs font-medium transition-all duration-300 active:scale-95"
+        >
+          -5m
+        </button>
+
+        <div
+          id="clock-display"
+          class="font-display clock-digits font-bold text-zinc-50 transition-colors duration-500"
+          aria-live="off"
+        >
+          25:00
+        </div>
+
+        <button
+          id="btn-plus"
+          type="button"
+          title="Add 5 minutes"
+          aria-label="Add 5 minutes"
+          class="adjust-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-zinc-800 bg-noir/75 text-zinc-400 hover:text-gold-400 hover:border-gold-500/45 flex items-center justify-center text-xs font-medium transition-all duration-300 active:scale-95"
+        >
+          +5m
+        </button>
+      </div>
+
+      <!-- Razor-Thin Molten Gold Progress Bar -->
+      <div class="relative z-10 w-64 sm:w-80 md:w-96 h-[2px] bg-zinc-800/80 rounded-full overflow-hidden mt-5 sm:mt-6">
+        <div
+          id="progress-bar"
+          class="h-full w-0 bg-gradient-to-r from-gold-600 via-gold-400 to-amber-200 rounded-full transition-[width] duration-200 ease-linear shadow-[0_0_10px_rgba(245,200,76,0.65)]"
+        ></div>
+      </div>
+
+      <!-- Unobtrusive Track Status / Load Prompt -->
+      <div class="relative z-10 mt-3.5 h-5 flex items-center justify-center">
+        <button
+          id="btn-inline-load"
+          type="button"
+          class="inline-flex items-center gap-1.5 text-[11px] tracking-wide text-zinc-500 hover:text-gold-400 transition-colors duration-200"
+        >
+          <span id="inline-status-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600 transition-colors duration-300"></span>
+          <span id="inline-status-text">Load Hukum Audio</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Authentic 6-State Rajini / Hukum Motivation Engine (Fixed Min-Height, Zero Layout Shift) -->
+    <div class="mt-5 sm:mt-6 w-full max-w-xl min-h-[5.75rem] sm:min-h-[6rem] flex items-center justify-center px-2 z-10">
+      <button
+        id="quote-trigger"
+        type="button"
+        title="Click or press N for next quote"
+        class="group w-full flex flex-col items-center text-center focus:outline-none cursor-pointer"
+      >
+        <div id="quote-stage" class="quote-stage flex flex-col items-center gap-1.5">
+          <p
+            id="quote-main"
+            class="text-sm sm:text-base md:text-[1.0625rem] font-semibold text-zinc-100 group-hover:text-gold-400 transition-colors duration-200 leading-snug"
+          >
+            "Hukum... Tiger ka Hukum!"
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <span
+              id="quote-sub"
+              class="text-xs sm:text-sm font-normal text-zinc-400 leading-snug"
+            >
+              The order is set. Lock in and execute.
+            </span>
+            <span
+              id="quote-source"
+              class="text-[9px] sm:text-[10px] font-semibold tracking-[0.2em] uppercase px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-gold-500/85"
+            >
+              JAILER
+            </span>
+          </div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Primary Controls -->
+    <div class="mt-5 sm:mt-7 flex items-center justify-center gap-4 z-10">
+      <button
+        id="btn-toggle"
+        type="button"
+        class="min-w-[156px] sm:min-w-[176px] py-3.5 px-9 rounded-full bg-gradient-to-b from-gold-400 to-gold-500 hover:from-amber-300 hover:to-gold-400 text-obsidian font-display text-lg sm:text-xl font-bold tracking-[0.18em] uppercase shadow-[0_0_28px_rgba(230,179,37,0.28)] hover:shadow-[0_0_38px_rgba(245,200,76,0.45)] transition-all duration-200 active:scale-95"
+      >
+        START
+      </button>
+
+      <button
+        id="btn-reset"
+        type="button"
+        title="Reset (R)"
+        aria-label="Reset Timer"
+        class="w-12 h-12 rounded-full border border-zinc-800 bg-noir/80 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600 flex items-center justify-center transition-all duration-200 active:scale-95"
+      >
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Minimalist 4-Bar Session Progress Indicator -->
+    <div class="mt-8 sm:mt-9 flex items-center justify-center gap-2.5 z-10" aria-label="Completed focus sessions">
+      <span class="session-bar w-8 h-1 rounded-full bg-zinc-800 transition-all duration-500"></span>
+      <span class="session-bar w-8 h-1 rounded-full bg-zinc-800 transition-all duration-500"></span>
+      <span class="session-bar w-8 h-1 rounded-full bg-zinc-800 transition-all duration-500"></span>
+      <span class="session-bar w-8 h-1 rounded-full bg-zinc-800 transition-all duration-500"></span>
+    </div>
+  </main>
+
+  <!-- Ultra-Subtle Footer Keyboard Hints -->
+  <footer class="w-full max-w-xl flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10px] sm:text-[11px] text-zinc-600 tracking-wider uppercase z-10">
+    <span><kbd class="text-zinc-400 font-sans font-medium">Space</kbd> Start / Pause</span>
+    <span class="text-zinc-800">•</span>
+    <span><kbd class="text-zinc-400 font-sans font-medium">R</kbd> Reset</span>
+    <span class="text-zinc-800">•</span>
+    <span><kbd class="text-zinc-400 font-sans font-medium">N</kbd> Next Quote</span>
+    <span class="text-zinc-800">•</span>
+    <span><kbd class="text-zinc-400 font-sans font-medium">M</kbd> Mute</span>
+    <p class="basis-full mt-1.5 text-center normal-case tracking-normal text-[10px] text-zinc-700">
+      Unofficial, non-commercial fan project. Not affiliated with Sun Pictures, Anirudh Ravichander or the makers of Jailer.
+      No audio is hosted here: you bring your own.
+    </p>
+  </footer>
+
+  <script id="hukum-core">
+    /**
+     * HukumCore — pure, DOM-free sync math (unit-testable in Node).
+     *  - markers(): derive loop/finale positions from the measured track map + alignment offset
+     *  - plan():    build a gapless segment list so a chosen buffer position is heard exactly at 00:00
+     *  - align():   locate the reference fingerprint inside any decoded copy of the track
+     */
+    window.HukumCore = (function () {
+      'use strict';
+
+      const mod = (a, b) => ((a % b) + b) % b;
+
+      function markers(cfg, offset, duration, finaleMode) {
+        const bar = 240 / cfg.bpm;
+        const L = cfg.loopBars * bar;
+        const S = cfg.loopStart + offset;
+        const E = S + L;
+        const isReel = finaleMode === 'reel';
+        const peak = (isReel ? cfg.reelHit : cfg.finaleHit) + offset;
+        const leadFrom = isReel ? cfg.reelLeadFrom + offset : E;
+        const end = isReel ? peak + cfg.reelTailSec : duration;
+        if (S < 0 || E > duration || peak > duration) return null; // not the same edit of the song
+        return {
+          S, E, L, bar, peak, isReel,
+          end: Math.min(end, duration),
+          leadIn: peak - leadFrom,
+          leadSilence: Math.max(0, cfg.leadSilence + offset),
+          minAfterIntro: 1.0,
+        };
+      }
+
+      /**
+       * R = seconds from music start (t0) until the peak must be heard.
+       * Returns { preroll, segments: [{ from, to, at }] } where The AT command has been deprecated. Please use schtasks.exe instead.
+
+The binding handle is invalid. is seconds after t0.
+       * Every junction is either the E->S loop wrap (60 bars, phase-exact) or a whole-bar jump.
+       */
+      function plan(R, m, opts) {
+        const segs = [];
+        const fin = m.end;
+
+        if (opts && opts.intro) {
+          // Sub-bar remainder: absorb with silent pre-roll, or by trimming the file's leading silence.
+          const eps = mod(R - m.peak, m.bar);
+          let o = 0;
+          let pre = eps;
+          if (eps > 1e-6 && m.bar - eps <= m.leadSilence) { o = m.bar - eps; pre = 0; }
+          const span = R - pre;
+          if (span - (m.S - o) >= m.minAfterIntro) {
+            const Z = o + span - m.peak;                     // extra seconds vs. the plain song (whole bars)
+            const k = Z > 1e-6 ? Math.ceil(Z / m.L - 1e-9) : 0; // number of E->S wraps
+            const skipBars = Math.round((k * m.L - Z) / m.bar); // bars jumped at the dialogue->beat drop
+            const jump = m.S + skipBars * m.bar;
+            segs.push({ from: o, to: m.S });
+            if (k === 0) {
+              segs.push({ from: jump, to: fin });
+            } else {
+              segs.push({ from: jump, to: m.E });
+              for (let i = 1; i < k; i++) segs.push({ from: m.S, to: m.E });
+              segs.push({ from: m.S, to: fin });
+            }
+            return finalize(pre, segs);
+          }
+        }
+
+        // No intro (resync / test / very short session): enter at the exact position.
+        const p0 = m.peak - R;
+        if (p0 >= m.S || (opts && opts.intro && p0 >= 0)) {
+          segs.push({ from: p0, to: fin });
+          return finalize(0, segs);
+        }
+        const q = p0 - m.S;
+        const k = Math.ceil(-q / m.L - 1e-9);
+        const start = m.S + q + k * m.L;
+        segs.push({ from: start, to: m.E });
+        for (let i = 1; i < k; i++) segs.push({ from: m.S, to: m.E });
+        segs.push({ from: m.S, to: fin });
+        return finalize(0, segs);
+      }
+
+      function finalize(preroll, raw) {
+        const merged = [];
+        raw.forEach((s) => {
+          if (s.to - s.from < 1e-4) return;
+          const last = merged[merged.length - 1];
+          if (last && Math.abs(last.to - s.from) < 1e-6) last.to = s.to;
+          else merged.push({ from: s.from, to: s.to });
+        });
+        let t = preroll;
+        merged.forEach((s) => { s.at = t; t += s.to - s.from; });
+        return { preroll, segments: merged };
+      }
+
+      /** Log-energy envelope (dB, clamped to [-80, 0]) of the channel-averaged signal. */
+      function envelope(channels, sr, t0, hop, count) {
+        const out = new Float64Array(count);
+        const nCh = channels.length;
+        const len = channels[0].length;
+        for (let k = 0; k < count; k++) {
+          const a = Math.max(0, Math.round((t0 + k * hop) * sr));
+          const b = Math.min(len, Math.round((t0 + (k + 1) * hop) * sr));
+          let acc = 0;
+          for (let i = a; i < b; i++) {
+            let s = 0;
+            for (let c = 0; c < nCh; c++) s += channels[c][i];
+            s /= nCh;
+            acc += s * s;
+          }
+          const ms = b > a ? acc / (b - a) : 0;
+          out[k] = Math.max(-80, Math.min(0, 10 * Math.log10(ms + 1e-10)));
+        }
+        return out;
+      }
+
+      /** Find where the reference fingerprint sits in this file. Returns { offset (s), score (0..1) }. */
+      function align(channels, sr, fp, maxShift) {
+        const K = fp.data.length / 2;
+        const tpl = new Float64Array(K);
+        for (let i = 0; i < K; i++) tpl[i] = -parseInt(fp.data.substr(i * 2, 2), 16);
+        let tm = 0;
+        for (let i = 0; i < K; i++) tm += tpl[i];
+        tm /= K;
+        let tv = 0;
+        for (let i = 0; i < K; i++) { tpl[i] -= tm; tv += tpl[i] * tpl[i]; }
+
+        const M = Math.round(maxShift / fp.hop);
+        const env = envelope(channels, sr, fp.t0 - M * fp.hop, fp.hop, K + 2 * M);
+        const ps = new Float64Array(env.length + 1);
+        const ps2 = new Float64Array(env.length + 1);
+        for (let i = 0; i < env.length; i++) { ps[i + 1] = ps[i] + env[i]; ps2[i + 1] = ps2[i] + env[i] * env[i]; }
+
+        const scores = new Float64Array(2 * M + 1);
+        for (let j = 0; j <= 2 * M; j++) {
+          let cov = 0;
+          for (let i = 0; i < K; i++) cov += tpl[i] * env[j + i];
+          const sum = ps[j + K] - ps[j];
+          const ev = ps2[j + K] - ps2[j] - (sum * sum) / K;
+          scores[j] = ev > 1e-9 ? cov / Math.sqrt(tv * ev) : 0;
+        }
+        let best = 0;
+        for (let j = 1; j <= 2 * M; j++) if (scores[j] > scores[best]) best = j;
+        let delta = 0;
+        if (best > 0 && best < 2 * M) {
+          const a = scores[best - 1], b = scores[best], c = scores[best + 1];
+          const den = a - 2 * b + c;
+          if (Math.abs(den) > 1e-12) delta = Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den));
+        }
+        return { offset: (best + delta - M) * fp.hop, score: scores[best] };
+      }
+
+      return { markers, plan, align, envelope };
+    })();
+  </script>
+
+  <script>
+    /**
+     * ============================================================================
+     * TRACK_CONFIG — measured from Hukum.wav (44.1 kHz, 207.656 s) with spectral-flux
+     * tempo tracking + waveform cross-correlation. All positions are seconds in that
+     * reference master; any other copy (mp3 with encoder delay, a rip with extra
+     * silence, 48 kHz decode) is auto-aligned at load time via `fingerprint`.
+     *
+     *   Tempo ........ 102.000 BPM  (1 bar = 2.352941 s)
+     *   Loop ......... bar 0 @ 19.411 -> bar 60 @ 160.587  (141.17647 s = exactly 60 bars)
+     *   Reel hit ..... bar 32 downbeat @ 94.708 (drop after the bar-31 breakdown)
+     *   Finale ....... song continues naturally from the loop end; 00:00 lands on finaleHit
+     * ============================================================================
+     */
+    const TRACK_CONFIG = {
+      // Auto-load candidates over http(s). Compressed first. Hosts are case-sensitive!
+      defaultFiles: ['./hukum.mp3', './hukum.m4a', './hukum.wav', './Hukum.wav'],
+      bpm: 102,
+      loopStart: 19.4110,     // bar-0 downbeat (beat drop after the dialogue), splice 2.5 ms before the attack
+      loopBars: 60,           // loop end = loopStart + 60 bars
+      finaleHit: 204.539,     // Full Finale: 00:00 lands here (≈ end of the song's fade). Try 198.237 for the last full-energy downbeat.
+      reelHit: 94.708,        // Reel Drop: 00:00 lands on this downbeat, then fades out
+      reelLeadFrom: 75.884,   // bar 24: start of the 8-bar reel phrase (UI / test length only)
+      reelTailSec: 2.0,       // fade after the reel hit
+      leadSilence: 0.55,      // the file starts with ~0.59 s of silence; planner may trim into it
+      spliceSec: 0.012,       // micro-crossfade at every junction
+      fingerprint: {
+        t0: 15.0,             // 15.0–21.0 s energy envelope around the dialogue -> beat drop
+        hop: 0.005,
+        data: '12150d0d0e0f140f0f0c0e0d11100d13140a13131013101214100f1210120e100d0e100d0d0b0d100f120f100d0e0c0f100c0d0f1215130f11130f141712161811120f100d110e110e110d140e14131516111e1816141a161c18151a211b161415161b181315121218141317171b1912141b1415150f0d0c100f0f121515121c15131411101314161b1e19181b161314141312141314180d15161916131a0f120e0e0d100e140e120d130d130e1411190f11101111131212100e0f1016101311121315191e241b1b1a151614181e16161a181a170e0f12101010111615170f0f140c121317131d1b17201e19161614141820201b1414121713191416131114121411120f1413141515151d1a17141c1c16191a1d1916181b16131719121215151618191a1914181a17191f1a17191b1c151418161b15191717171e1b16171c1b1e1a1c20191c16171b181c1d171721181a1b181b191d1e171c1c1e1b1b1c1a181b211e1f1e1f1e1917181518191919181713191e221d19171a18191b1f1b1f1c1a1c1e21211c1f1c1b18171b1e1d1b1a1b181c1c1e1d1c1e1b1e211c18150f0b110e0e120d0f120e0e0f110f11171615171b1c181b1e1d1d1a1d1c1917191e1d150c0c0d0f1312110f0b0d0f0e0f0e0f0e0f0f0f0f100e120f0f0f0f10100f0f0f0f101110131216131313131513121514151a1614181517151314181b1c1a1d181c1b17191618161e1c1b1e1b1d1c17191c181b1c1c1d2123221e1a1e191a1d1a21232226201e1c1a1a1d1a1d1b21252621221f1f1a171d1e201a211c1f231e1c1b1c1a1e1e1f201f22181b2022231e1b1f22201b1e2024221e1e1e1b1c1819201d1c231e1c211c1e201e1d1b191c1e1c202221201b1b241e1f1b1d191d1c1c17171e1f161d191413110e100e110e120f1710141013130f0f1210110f110e110f1011110f0e1211110c1212110d1312111519191a19161d171b161c16201f1d1b1c1817190f120f0e0f10120f120f140f130e12111619181d131a171e1a18191a1e1e1c1e1c1d1a1f1d211f1f1e231d1c1a1e1f1d1c1b21281e202218110f0e10150d100d0d0d0f0f10100e0f10110f110d110d120e13121715181516171716161a17191b191a1b1c1b1d1c1b1a1b1c191a1b1d1b1a1a1c1b1b1d1c13110e100c0e0f0d0f0e111015191b1a1d1b1c1b1b191a1e1d1f201d1f21201e1c171b171416191a1d171a1a1b1e1715151417171815130b080804080a070605090a0b0e06030505050f0e080a0a0e11060a0c110f0b090f0f0809080a090a0a0e0b0d0a0e1113140c18120e11060e0d0b0b080b10050c050908070f1109100919150f0a0a0e1216121216151512110e0e0e0e120b0e0c0e0e0c080a0c0f0c0c0d1511120f0e0c0e0e0a0e100c100b0c0e0b0d0d0d0b0c0d0e0c0f0e0d0f0e0f0f100d0f1111110e0d0e0e0f11110f0e0b0b0e0d100f0f0d0e120f110f120f0e0f1112100e0e11110e0e08070a0d050b0a0a0802060f0408080d1009080a050b0c060b07050e050810070e0d0c120e090e080d0e0c110b0e0e100f10090b0e10100e0b0807060a0b0909080a09090b090402050208060d06060a0b080a090c0b11140c0a08090a110a0c0b111114130d0b0a151112110f110f11100c0f0b0e0f070c0809090809090d0c080d090d1008110a0911'
+      }
+    };
+
+    (function () {
+      'use strict';
+
+      // --- Storage Keys ---
+      const STORAGE_FINALE_KEY = 'hukum_finale_mode';
+      const STORAGE_VOLUME_KEY = 'hukum_music_volume';
+
+      // --- Timer Presets (seconds) ---
+      const MODE_DEFAULTS = {
+        focus: 25 * 60,
+        break: 5 * 60,
+        longBreak: 15 * 60,
+      };
+
+      const MIN_SECONDS = 60;
+      const MAX_SECONDS = 90 * 60;
+      const STEP_SECONDS = 5 * 60;
+      const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+      // --- Authentic 6-State Rajinikanth / Jailer / Hukum Quote Engine ---
+      const QUOTES = {
+        focus: [
+          {
+            main: "Hukum... Tiger ka Hukum!",
+            sub: "The order is set. Lock in and execute.",
+            source: "JAILER"
+          },
+          {
+            main: "Alappara kelapparom, Thalaivar nirandharam.",
+            sub: "Time to make noise. Dominance is permanent.",
+            source: "HUKUM"
+          },
+          {
+            main: "Inga naan dhaan King-u. Naan vachadhaan rules-u.",
+            sub: "I'm the King here. I set the rules.",
+            source: "HUKUM"
+          },
+          {
+            main: "Aani adicha maari angaye okkaaranum.",
+            sub: "Stay locked in that chair like you're nailed to it.",
+            source: "JAILER"
+          },
+          {
+            main: "En vazhi, thani vazhi.",
+            sub: "My path is my own path. Eyes on your lane.",
+            source: "PADAYAPPA"
+          },
+          {
+            main: "Kanna, panninga dhaan kootama varum... singam single-aa dhaan varum.",
+            sub: "Crowds make noise. Lions lock in solo.",
+            source: "SIVAJI"
+          },
+          {
+            main: "Oru alavukku mela namma kitta peche kedayadhu — veechu mattum dhaan.",
+            sub: "Beyond a point, no more talk — only pure execution.",
+            source: "JAILER"
+          },
+          {
+            main: "Nee kuzhiya parichu vachaa, ivan malaiyil yeri nippaan.",
+            sub: "Even when they dig a pit, you climb the mountain and stand tall.",
+            source: "HUKUM"
+          },
+          {
+            main: "Nee end card-u vachaa, ivan trend-a maathi vaippaan.",
+            sub: "When they try to write you off, rewrite the whole trend.",
+            source: "HUKUM"
+          },
+          {
+            main: "Neruppu da... nerungu da paappom!",
+            sub: "Pure fire. Let nothing break your momentum.",
+            source: "KABALI"
+          }
+        ],
+        climax: [
+          {
+            main: "Mudichidalama?",
+            sub: "Final stretch locked in. Shall we finish it?",
+            source: "JAILER"
+          },
+          {
+            main: "Neruppu da... nerungu da paappom!",
+            sub: "The beat is rising. Sprint straight through 00:00.",
+            source: "KABALI"
+          },
+          {
+            main: "Kuri vachaa... era vizhanum.",
+            sub: "Target locked. Close it out clean.",
+            source: "THALAIVAR"
+          },
+          {
+            main: "Naan veezhven endru ninaithayo?",
+            sub: "Did you think I'd fold at the finish line?",
+            source: "KABALI"
+          },
+          {
+            main: "Nadakkura nada puyalaa? Kanavilla, idhu real-aa!",
+            sub: "Move like a storm — finish strong.",
+            source: "HUKUM"
+          }
+        ],
+        paused: [
+          {
+            main: "Naan oru thadava sonna, nooru thadava sonna madhiri.",
+            sub: "You committed to this block. Honor your word.",
+            source: "BAASHHA"
+          },
+          {
+            main: "Nelavaram puriyudha? Okkaruda.",
+            sub: "You know the stakes. Sit back down and lock in.",
+            source: "HUKUM"
+          },
+          {
+            main: "Naan late-aa vandhaalum, latest-aa varuven.",
+            sub: "Quick breath is fine — come back sharper.",
+            source: "MUTHU"
+          },
+          {
+            main: "Gap-chup-nu follow pannikitte irunga.",
+            sub: "No excuses. Quietly stick to the rules.",
+            source: "HUKUM"
+          }
+        ],
+        break: [
+          {
+            main: "Magizhchi.",
+            sub: "Pure joy. Breathe easy, Tiger.",
+            source: "KABALI"
+          },
+          {
+            main: "Pera kettaale chumma adhirudhulla?",
+            sub: "Even the name shakes the room. Take your five.",
+            source: "SIVAJI"
+          },
+          {
+            main: "Kidaikkuradhu kidaikkama irukkadhu. Recharge.",
+            sub: "What's meant for you won't miss you. Rest easy.",
+            source: "MUTHU"
+          }
+        ],
+        longBreak: [
+          {
+            main: "Thalamora kadakkura hit aanavan — pace yourself.",
+            sub: "Legends last generations. Step away and fully reset.",
+            source: "HUKUM"
+          },
+          {
+            main: "Magizhchi. Nalla rest edunga.",
+            sub: "You earned the long breather. Hydrate and clear your head.",
+            source: "KABALI"
+          },
+          {
+            main: "Konjam calm-aa irundhaa dhaan adutha storm strong-aa irukkum.",
+            sub: "The quiet builds the next storm. Recharge completely.",
+            source: "THALAIVAR"
+          }
+        ],
+        complete: [
+          {
+            main: "Katham katham... mudinjiduchu!",
+            sub: "All done. Clean execution from start to drop.",
+            source: "THALAIVAR"
+          },
+          {
+            main: "Hukum executed. Thalaivar nirandharam.",
+            sub: "Order complete. Unstoppable consistency.",
+            source: "HUKUM"
+          },
+          {
+            main: "Alappara kelappiyaachu. Magizhchi!",
+            sub: "Pure dominance. Enjoy your break.",
+            source: "HUKUM"
+          },
+          {
+            main: "Pera kettaale chumma adhirudhulla? Another block owned.",
+            sub: "Session conquered. Ready when you are.",
+            source: "SIVAJI"
+          }
+        ]
+      };
+
+      // --- Safe LocalStorage Helpers ---
+      function loadStoredString(key, fallback) {
+        try {
+          const val = localStorage.getItem(key);
+          return val !== null ? val : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function saveStoredString(key, value) {
+        try {
+          localStorage.setItem(key, String(value));
+        } catch {
+          // Ignore storage restrictions in sandboxed contexts
+        }
+      }
+
+      // =========================================================================
+      // UI SFX Engine (Dedicated AudioContext so Music Pause never freezes UI SFX)
+      // =========================================================================
+      class UiSfxEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        ensureContext() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+            return this.ctx;
+          } catch {
+            return null;
+          }
+        }
+
+        setMuted(muted) {
+          this.muted = muted;
+        }
+
+        /** Crisp mechanical click for UI buttons */
+        playClick() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(640, now);
+          osc.frequency.exponentialRampToValueAtTime(190, now + 0.032);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.055, now + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.042);
+        }
+
+        /** Deep cinematic bass pulse on Focus start (when no audio track is loaded) */
+        playStartPulse() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(115, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.36);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.32, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.48);
+        }
+
+        /** Rich low-brass gold chord on completion (skipped when Hukum finale is playing) */
+        playCompleteChord() {
+          if (this.muted) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+
+          const now = ctx.currentTime;
+          const freqs = [73.42, 110.0, 146.83, 174.61, 220.0];
+
+          freqs.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+
+            osc.type = idx < 2 ? 'sawtooth' : 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(idx < 2 ? 440 : 1250, now);
+            filter.frequency.exponentialRampToValueAtTime(210, now + 1.9);
+
+            const peak = idx < 2 ? 0.11 : 0.08;
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(peak, now + 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.0);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 2.1);
+          });
+        }
+      }
+
+      // =========================================================================
+      // Hukum Music Engine — bar-locked, pre-scheduled session playback
+      // -------------------------------------------------------------------------
+      // On Start, the whole session is planned at once (HukumCore.plan) and every
+      // segment is scheduled on the AudioContext clock with 12 ms splices:
+      //   intro dialogue -> (one whole-bar jump) -> 60-bar loop laps -> finale/reel
+      // so the chosen hit is heard exactly at 00:00. While music plays, the audio
+      // clock is the timer's master clock, so pause/resume can never drift.
+      // =========================================================================
+      class HukumMusicEngine {
+        constructor(config) {
+          this.config = config;
+          this.ctx = null;
+          this.masterGain = null;
+          this.buffer = null;
+          this.trackName = '';
+          this.autoLoaded = false;
+          this.align = { offset: 0, score: 1, trusted: true };
+
+          this.volume = 0.8;
+          this.muted = false;
+          this.finaleMode = 'full'; // 'full' | 'reel'
+
+          this.session = null;      // { nodes, tPeak, latency, preroll }
+          this.userPaused = false;
+          this.epoch = 0;           // bumps on stop/pause so stale async starts abort
+
+          this.preview = null;      // { nodes }
+          this.onPreviewStateChange = null;
+          this.onInterrupted = null;
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) throw new Error('Web Audio API is not supported in this browser.');
+            this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.muted ? 0 : this.volume;
+            this.masterGain.connect(this.ctx.destination);
+            // OS-level interruptions (iOS lock screen, calls, other apps) suspend the context
+            // without us asking. Drop the plan so the timer falls back to the wall clock and resyncs.
+            this.ctx.onstatechange = () => {
+              if (this.session && !this.userPaused && this.ctx.state !== 'running') {
+                this.dropSession(0);
+                if (this.onInterrupted) this.onInterrupted();
+              }
+            };
+          }
+          return this.ctx;
+        }
+
+        hasTrack() {
+          return Boolean(this.buffer);
+        }
+
+        hasSession() {
+          return Boolean(this.session);
+        }
+
+        isFinalePlaying() {
+          return this.hasSession() && !this.muted && this.volume > 0.01;
+        }
+
+        getMarkers(mode) {
+          if (!this.buffer) return null;
+          return HukumCore.markers(this.config, this.align.offset, this.buffer.duration, mode || this.finaleMode);
+        }
+
+        latency() {
+          const c = this.ctx;
+          return c ? (c.baseLatency || 0) + (c.outputLatency || 0) : 0;
+        }
+
+        /** Decode an ArrayBuffer, then auto-align it to the reference master. */
+        async decodeArrayBuffer(arrayBuffer, name, isAuto) {
+          const ctx = this.ensureContext();
+          const decoded = await ctx.decodeAudioData(arrayBuffer);
+          const align = this.computeAlignment(decoded);
+          const markers = HukumCore.markers(this.config, align.offset, decoded.duration, 'full');
+          if (!markers) {
+            throw new Error('This file is shorter than the Hukum map expects (different edit?).');
+          }
+          this.stop(0.05);
+          this.stopSeamPreview();
+          this.buffer = decoded;
+          this.align = align;
+          this.trackName = name;
+          this.autoLoaded = Boolean(isAuto);
+          return decoded;
+        }
+
+        computeAlignment(buffer) {
+          const fp = this.config.fingerprint;
+          if (!fp) return { offset: 0, score: 1, trusted: true };
+          const channels = [];
+          for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+          const r = HukumCore.align(channels, buffer.sampleRate, fp, 3.0);
+          // A different master/edit won't match: keep the reference positions and flag it in the UI.
+          return r.score >= 0.6 ? { ...r, trusted: true } : { offset: 0, score: r.score, trusted: false };
+        }
+
+        async loadLocalFile(file) {
+          const arrayBuffer = await file.arrayBuffer();
+          return this.decodeArrayBuffer(arrayBuffer, file.name, false);
+        }
+
+        /** Silently attempt auto-loading default files over HTTP/HTTPS (Live Server, Pages, etc.) */
+        async tryAutoLoad() {
+          if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+            return false;
+          }
+          for (const url of this.config.defaultFiles) {
+            try {
+              const res = await fetch(url);
+              if (!res.ok) continue;
+              const arrayBuffer = await res.arrayBuffer();
+              await this.decodeArrayBuffer(arrayBuffer, url.replace(/^\.\//, ''), true);
+              return true;
+            } catch {
+              // Try next candidate
+            }
+          }
+          return false;
+        }
+
+        applyMasterGain() {
+          if (!this.ctx || !this.masterGain) return;
+          const target = this.muted ? 0 : this.volume;
+          const now = this.ctx.currentTime;
+          try {
+            this.masterGain.gain.cancelScheduledValues(now);
+            if (this.ctx.state === 'running') {
+              this.masterGain.gain.setTargetAtTime(target, now, 0.025);
+            } else {
+              this.masterGain.gain.setValueAtTime(target, now);
+            }
+          } catch {
+            this.masterGain.gain.value = target;
+          }
+        }
+
+        setVolume(vol) {
+          this.volume = Math.max(0, Math.min(1, vol));
+          this.applyMasterGain();
+        }
+
+        setMuted(muted) {
+          this.muted = Boolean(muted);
+          this.applyMasterGain();
+        }
+
+        setFinaleMode(mode) {
+          this.finaleMode = mode === 'reel' ? 'reel' : 'full';
+        }
+
+        /**
+         * Plan + schedule Focus music so the finale/reel hit is heard when the timer reads 00:00.
+         * @param {number} remainingSec  seconds left on the timer right now
+         * @param {{intro?: boolean, fadeIn?: number}} opts  intro: play the dialogue (fresh start only)
+         * @returns {Promise<boolean>} true if a session is now scheduled
+         */
+        async startFocus(remainingSec, opts = {}) {
+          if (!this.buffer) return false;
+          this.stopSeamPreview();
+          this.killSession(0.2);
+          const epoch = ++this.epoch;
+
+          const ctx = this.ensureContext();
+          if (ctx.state !== 'running') {
+            try { await ctx.resume(); } catch {}
+          }
+          if (epoch !== this.epoch || ctx.state !== 'running') return false;
+          this.userPaused = false;
+          this.applyMasterGain();
+
+          const m = this.getMarkers();
+          if (!m) return false;
+          const latency = this.latency();
+          const t0 = ctx.currentTime + 0.06;            // scheduling safety margin
+          const tPeak = ctx.currentTime + remainingSec - latency;
+          const R = tPeak - t0;
+          if (R <= 0.05) return false;
+
+          const plan = HukumCore.plan(R, m, { intro: Boolean(opts.intro) });
+          const session = { nodes: [], tPeak, latency, preroll: plan.preroll };
+          this.scheduleSegments(plan, t0, session, {
+            firstFade: opts.fadeIn != null ? opts.fadeIn : 0.01,
+            reelPeakAt: m.isReel ? t0 + R : null,
+          });
+          this.session = session;
+          return true;
+        }
+
+        /** Schedule plan segments back-to-back with short linear splices at each junction. */
+        scheduleSegments(plan, t0, holder, { firstFade = 0.01, reelPeakAt = null, endFade = 0 } = {}) {
+          const ctx = this.ctx;
+          const XF = this.config.spliceSec;
+          const segs = plan.segments;
+          segs.forEach((seg, i) => {
+            const first = i === 0;
+            const last = i === segs.length - 1;
+            const lead = first ? 0 : XF / 2;
+            const tail = last ? 0 : XF / 2;
+            const when = t0 + seg.at;
+            const startAt = when - lead;
+            const stopAt = when + (seg.to - seg.from) + tail;
+
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            src.buffer = this.buffer;
+
+            gain.gain.setValueAtTime(0, startAt);
+            gain.gain.linearRampToValueAtTime(1, startAt + (first ? Math.max(0.003, firstFade) : XF));
+            if (!last) {
+              gain.gain.setValueAtTime(1, stopAt - XF);
+              gain.gain.linearRampToValueAtTime(0, stopAt);
+            } else if (reelPeakAt !== null) {
+              gain.gain.setValueAtTime(1, reelPeakAt);
+              gain.gain.linearRampToValueAtTime(0.0001, reelPeakAt + this.config.reelTailSec);
+            } else if (endFade > 0) {
+              gain.gain.setValueAtTime(1, stopAt - endFade);
+              gain.gain.linearRampToValueAtTime(0.0001, stopAt);
+            }
+
+            src.connect(gain);
+            gain.connect(this.masterGain);
+            src.start(startAt, Math.max(0, seg.from - lead), stopAt - startAt);
+            holder.nodes.push({ src, gain });
+
+            if (last) {
+              src.onended = () => {
+                if (this.session === holder) this.session = null;
+                if (this.preview === holder) {
+                  this.preview = null;
+                  if (this.onPreviewStateChange) this.onPreviewStateChange(false);
+                }
+              };
+            }
+          });
+        }
+
+        /** Milliseconds until the planned hit is *heard*, from the audio clock. null = no live plan. */
+        msToPeak() {
+          if (!this.session || !this.ctx || this.userPaused || this.ctx.state !== 'running') return null;
+          return (this.session.tPeak + this.session.latency - this.ctx.currentTime) * 1000;
+        }
+
+        /** Pause via AudioContext.suspend(): every scheduled segment freezes in place. */
+        pause() {
+          this.epoch++;
+          if (!this.ctx || !this.session) return;
+          this.userPaused = true;
+          if (this.ctx.state === 'running') this.ctx.suspend();
+        }
+
+        /** Resume a paused plan. Resolves false if there is no plan left (caller should replan). */
+        async resume() {
+          if (!this.ctx || !this.session) return false;
+          const epoch = ++this.epoch;
+          if (this.ctx.state !== 'running') {
+            try { await this.ctx.resume(); } catch {}
+          }
+          if (epoch !== this.epoch) return false;
+          this.userPaused = false;
+          this.applyMasterGain();
+          return this.hasSession() && this.ctx.state === 'running';
+        }
+
+        /** Stop session music with a short fade. */
+        stop(fadeOutSec = 0.25) {
+          this.epoch++;
+          this.killSession(fadeOutSec);
+        }
+
+        /** Remove the current plan immediately (used for resyncs / interruptions). */
+        dropSession(fadeOutSec = 0) {
+          this.killSession(fadeOutSec);
+        }
+
+        killSession(fadeOutSec) {
+          const sess = this.session;
+          this.session = null;
+          this.userPaused = false;
+          if (sess) this.killNodes(sess.nodes, fadeOutSec);
+        }
+
+        killNodes(nodes, fadeOutSec) {
+          if (!this.ctx) return;
+          const live = this.ctx.state === 'running' && fadeOutSec > 0.02;
+          const now = this.ctx.currentTime;
+          nodes.forEach(({ src, gain }) => {
+            try { src.onended = null; } catch {}
+            if (!live) {
+              try { src.stop(); } catch {}
+              try { src.disconnect(); } catch {}
+              return;
+            }
+            try {
+              const v = gain.gain.value;
+              gain.gain.cancelScheduledValues(now);
+              gain.gain.setValueAtTime(v, now);
+              gain.gain.linearRampToValueAtTime(0, now + fadeOutSec);
+              src.stop(now + fadeOutSec + 0.03);
+            } catch {
+              try { src.stop(); } catch {}
+            }
+          });
+        }
+
+        /**
+         * Test Loop Seam: 4 s before the loop end -> wrap -> 4 s after the loop start,
+         * using the exact same splice the real session uses.
+         */
+        async toggleSeamPreview() {
+          if (this.preview) {
+            this.stopSeamPreview();
+            return;
+          }
+          if (!this.buffer) return;
+
+          // A paused focus plan would leak out when we resume the context: drop it (resume will replan).
+          this.dropSession(0);
+          const epoch = ++this.epoch;
+          const ctx = this.ensureContext();
+          if (ctx.state !== 'running') {
+            try { await ctx.resume(); } catch {}
+          }
+          if (epoch !== this.epoch || ctx.state !== 'running') return;
+          this.applyMasterGain();
+
+          const m = this.getMarkers();
+          const span = 4.0;
+          const plan = {
+            preroll: 0,
+            segments: [
+              { from: m.E - span, to: m.E, at: 0 },
+              { from: m.S, to: m.S + span, at: span },
+            ],
+          };
+          const holder = { nodes: [] };
+          this.scheduleSegments(plan, ctx.currentTime + 0.05, holder, { firstFade: 0.12, endFade: 0.5 });
+          this.preview = holder;
+          if (this.onPreviewStateChange) this.onPreviewStateChange(true);
+        }
+
+        stopSeamPreview() {
+          if (!this.preview) return;
+          const holder = this.preview;
+          this.preview = null;
+          this.killNodes(holder.nodes, 0.15);
+          if (this.onPreviewStateChange) this.onPreviewStateChange(false);
+        }
+      }
+
+      // --- Instantiate Audio Engines ---
+      const sfx = new UiSfxEngine();
+      const music = new HukumMusicEngine(TRACK_CONFIG);
+
+      // Restore persisted preferences
+      const initialFinaleMode = loadStoredString(STORAGE_FINALE_KEY, 'full') === 'reel' ? 'reel' : 'full';
+      const storedVolume = parseFloat(loadStoredString(STORAGE_VOLUME_KEY, '0.8'));
+      const initialVolume = Number.isFinite(storedVolume) ? Math.max(0, Math.min(1, storedVolume)) : 0.8;
+      music.setFinaleMode(initialFinaleMode);
+      music.setVolume(initialVolume);
+
+      // --- Application State ---
+      const state = {
+        mode: 'focus',
+        totalDuration: MODE_DEFAULTS.focus,
+        remainingMs: MODE_DEFAULTS.focus * 1000,
+        isRunning: false,
+        isPaused: false,
+        isComplete: false,
+        inClimax: false,
+        endTime: null,
+        lastFiveMinBucket: null,
+        completedFocusRounds: 0,
+        muted: false,
+        drawerOpen: false,
+        quoteIndices: {
+          focus: 0,
+          climax: -1,
+          paused: -1,
+          break: -1,
+          longBreak: -1,
+          complete: -1,
+        },
+        tickIntervalId: null,
+        rafId: null,
+      };
+
+      // --- DOM References ---
+      const clockDisplay = document.getElementById('clock-display');
+      const progressBar = document.getElementById('progress-bar');
+      const ambientGlow = document.getElementById('ambient-glow');
+      const btnToggle = document.getElementById('btn-toggle');
+      const btnReset = document.getElementById('btn-reset');
+      const btnSound = document.getElementById('btn-sound');
+      const iconSoundOn = document.getElementById('icon-sound-on');
+      const iconSoundOff = document.getElementById('icon-sound-off');
+      const btnMinus = document.getElementById('btn-minus');
+      const btnPlus = document.getElementById('btn-plus');
+      const quoteTrigger = document.getElementById('quote-trigger');
+      const quoteStage = document.getElementById('quote-stage');
+      const quoteMain = document.getElementById('quote-main');
+      const quoteSub = document.getElementById('quote-sub');
+      const quoteSource = document.getElementById('quote-source');
+      const modeButtons = document.querySelectorAll('.mode-btn');
+      const sessionBars = document.querySelectorAll('.session-bar');
+
+      // Audio Drawer DOM
+      const btnMusicDrawer = document.getElementById('btn-music-drawer');
+      const btnCloseDrawer = document.getElementById('btn-close-drawer');
+      const audioDrawer = document.getElementById('audio-drawer');
+      const drawerBackdrop = document.getElementById('drawer-backdrop');
+      const musicLoadedDot = document.getElementById('music-loaded-dot');
+      const drawerTrackStatus = document.getElementById('drawer-track-status');
+      const audioFileInput = document.getElementById('audio-file-input');
+      const btnChooseFile = document.getElementById('btn-choose-file');
+      const btnChooseFileLabel = document.getElementById('btn-choose-file-label');
+      const drawerError = document.getElementById('drawer-error');
+      const finaleModeButtons = document.querySelectorAll('.finale-mode-btn');
+      const volumeSlider = document.getElementById('volume-slider');
+      const volumeValue = document.getElementById('volume-value');
+      const btnTestFinale = document.getElementById('btn-test-finale');
+      const btnTestSeam = document.getElementById('btn-test-seam');
+      const seamPreviewHint = document.getElementById('seam-preview-hint');
+      const btnInlineLoad = document.getElementById('btn-inline-load');
+      const inlineStatusDot = document.getElementById('inline-status-dot');
+      const inlineStatusText = document.getElementById('inline-status-text');
+      const drawerMarkers = document.getElementById('drawer-markers');
+
+      // --- Formatting Helpers ---
+      function formatClock(ms) {
+        const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function formatDurationShort(sec) {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+      }
+
+      // --- UI Rendering ---
+      function updateAudioUI() {
+        const loaded = music.hasTrack();
+        const focusRunning = state.mode === 'focus' && state.isRunning;
+        musicLoadedDot.classList.toggle('hidden', !loaded);
+        btnTestFinale.disabled = !loaded;
+        // Previewing the seam mid-session would fight the live plan, so only allow it when not running.
+        btnTestSeam.disabled = !loaded || focusRunning;
+        btnTestSeam.title = focusRunning ? 'Pause the timer to preview the loop seam' : '';
+
+        if (loaded) {
+          const durStr = formatDurationShort(music.buffer.duration);
+          const prefix = music.autoLoaded ? 'Auto-loaded: ' : '';
+          const sync = music.align.trusted
+            ? (Math.abs(music.align.offset) >= 0.0005 ? ` • synced ${music.align.offset >= 0 ? '+' : ''}${(music.align.offset * 1000).toFixed(0)}ms` : '')
+            : ' • unrecognised edit, sync may be off';
+          drawerTrackStatus.textContent = `${prefix}${music.trackName} (${durStr})${sync}`;
+          drawerTrackStatus.title = drawerTrackStatus.textContent;
+
+          const m = music.getMarkers();
+          if (m) {
+            const f = (t) => `${t.toFixed(2)}s`;
+            drawerMarkers.textContent =
+              `${TRACK_CONFIG.bpm} BPM • Loop ${f(m.S)}–${f(m.E)} (${TRACK_CONFIG.loopBars} bars) • ` +
+              `${m.isReel ? 'Reel hit' : 'Finale hit'} ${f(m.peak)} • lead-in ${m.leadIn.toFixed(1)}s`;
+            seamPreviewHint.textContent = `Previewing seam: ${f(m.E - 4)} → ${f(m.E)} ↻ ${f(m.S)} → ${f(m.S + 4)}`;
+          }
+          drawerTrackStatus.classList.remove('text-zinc-500');
+          drawerTrackStatus.classList.add('text-gold-400');
+          btnChooseFileLabel.textContent = 'Change Audio File';
+
+          const modeLabel = music.finaleMode === 'reel' ? 'Reel Drop' : 'Full Finale';
+          inlineStatusDot.classList.remove('bg-zinc-600');
+          inlineStatusDot.classList.add('bg-gold-400', 'shadow-[0_0_6px_rgba(245,200,76,0.85)]');
+          inlineStatusText.textContent = `${music.trackName} • ${modeLabel}`;
+        } else {
+          drawerTrackStatus.textContent = 'No audio loaded';
+          drawerTrackStatus.classList.add('text-zinc-500');
+          drawerTrackStatus.classList.remove('text-gold-400');
+          btnChooseFileLabel.textContent = 'Choose Audio File (.wav / .mp3)';
+
+          inlineStatusDot.classList.add('bg-zinc-600');
+          inlineStatusDot.classList.remove('bg-gold-400', 'shadow-[0_0_6px_rgba(245,200,76,0.85)]');
+          inlineStatusText.textContent = 'Load Hukum Audio';
+        }
+      }
+
+      function updateFinaleModeUI() {
+        finaleModeButtons.forEach((btn) => {
+          const active = btn.dataset.finale === music.finaleMode;
+          if (active) {
+            btn.classList.add('bg-gold-500', 'text-obsidian', 'shadow-[0_0_12px_rgba(230,179,37,0.28)]');
+            btn.classList.remove('text-zinc-400', 'hover:text-zinc-200');
+          } else {
+            btn.classList.remove('bg-gold-500', 'text-obsidian', 'shadow-[0_0_12px_rgba(230,179,37,0.28)]');
+            btn.classList.add('text-zinc-400', 'hover:text-zinc-200');
+          }
+        });
+        updateAudioUI();
+      }
+
+      function updateVolumeUI() {
+        const pct = Math.round(music.volume * 100);
+        volumeSlider.value = String(pct);
+        volumeValue.textContent = `${pct}%`;
+      }
+
+      function updateClockUI() {
+        const formatted = formatClock(state.remainingMs);
+        if (clockDisplay.textContent !== formatted) {
+          clockDisplay.textContent = formatted;
+          document.title = `${formatted} • HUKUM`;
+        }
+
+        const totalMs = state.totalDuration * 1000;
+        const elapsedMs = Math.max(0, totalMs - state.remainingMs);
+        const pct = totalMs > 0 ? Math.min(100, (elapsedMs / totalMs) * 100) : 0;
+        progressBar.style.width = `${pct}%`;
+
+        // Crimson ember climax during the final 60s of Focus (both finale lead-ins sit inside it)
+        const isClimaxNow =
+          state.mode === 'focus' &&
+          state.isRunning &&
+          state.remainingMs > 0 &&
+          state.remainingMs <= 60 * 1000;
+
+        if (isClimaxNow) {
+          ambientGlow.classList.remove('running');
+          ambientGlow.classList.add('ember-mode');
+          progressBar.classList.remove('from-gold-600', 'via-gold-400', 'to-amber-200', 'shadow-[0_0_10px_rgba(245,200,76,0.65)]');
+          progressBar.classList.add('from-ember-600', 'via-ember-500', 'to-gold-400', 'shadow-[0_0_14px_rgba(255,59,48,0.8)]');
+
+          if (!state.inClimax) {
+            state.inClimax = true;
+            setQuote('climax');
+          }
+        } else {
+          state.inClimax = false;
+          ambientGlow.classList.remove('ember-mode');
+          progressBar.classList.remove('from-ember-600', 'via-ember-500', 'to-gold-400', 'shadow-[0_0_14px_rgba(255,59,48,0.8)]');
+          progressBar.classList.add('from-gold-600', 'via-gold-400', 'to-amber-200', 'shadow-[0_0_10px_rgba(245,200,76,0.65)]');
+
+          if (state.isRunning) {
+            ambientGlow.classList.add('running');
+          } else {
+            ambientGlow.classList.remove('running');
+          }
+        }
+      }
+
+      function updateAdjustButtonsVisibility() {
+        const hide = state.isRunning;
+        [btnMinus, btnPlus].forEach((btn) => {
+          btn.style.opacity = hide ? '0' : '1';
+          btn.style.pointerEvents = hide ? 'none' : 'auto';
+          btn.style.transform = hide ? 'scale(0.85)' : 'scale(1)';
+        });
+      }
+
+      function updateSessionTracker() {
+        const count =
+          state.completedFocusRounds > 0 && state.completedFocusRounds % 4 === 0
+            ? 4
+            : state.completedFocusRounds % 4;
+
+        sessionBars.forEach((bar, index) => {
+          if (index < count) {
+            bar.classList.remove('bg-zinc-800');
+            bar.classList.add('bg-gold-400', 'shadow-[0_0_10px_rgba(245,200,76,0.65)]');
+          } else {
+            bar.classList.add('bg-zinc-800');
+            bar.classList.remove('bg-gold-400', 'shadow-[0_0_10px_rgba(245,200,76,0.65)]');
+          }
+        });
+      }
+
+      // --- 6-State Quote Engine ---
+      function getActiveQuoteState() {
+        if (state.isComplete) return 'complete';
+        if (state.mode === 'break') return 'break';
+        if (state.mode === 'longBreak') return 'longBreak';
+        if (state.isRunning) {
+          return state.remainingMs <= 60 * 1000 ? 'climax' : 'focus';
+        }
+        return state.isPaused ? 'paused' : 'focus';
+      }
+
+      function setQuote(forceCategory, playClick) {
+        const category = forceCategory || getActiveQuoteState();
+        const pool = QUOTES[category] || QUOTES.focus;
+        const nextIndex = (state.quoteIndices[category] + 1) % pool.length;
+        state.quoteIndices[category] = nextIndex;
+        const item = pool[nextIndex];
+
+        if (playClick) sfx.playClick();
+
+        quoteStage.classList.add('quote-hidden');
+        setTimeout(() => {
+          quoteMain.textContent = `"${item.main}"`;
+          quoteSub.textContent = item.sub;
+          quoteSource.textContent = item.source;
+          quoteStage.classList.remove('quote-hidden');
+        }, 170);
+      }
+
+      // --- Drawer Open / Close ---
+      function setDrawerOpen(open) {
+        state.drawerOpen = open;
+        btnMusicDrawer.setAttribute('aria-expanded', String(open));
+        if (open) {
+          audioDrawer.classList.remove('drawer-closed');
+          drawerBackdrop.classList.remove('hidden');
+        } else {
+          audioDrawer.classList.add('drawer-closed');
+          drawerBackdrop.classList.add('hidden');
+          music.stopSeamPreview();
+        }
+      }
+
+      // --- Core High-Precision Timer Engine ---
+      function stopLoops() {
+        if (state.tickIntervalId !== null) {
+          clearInterval(state.tickIntervalId);
+          state.tickIntervalId = null;
+        }
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      /**
+       * Remaining time. While a Focus music plan is live, the AudioContext clock is the master
+       * (it freezes exactly when audio freezes), and the wall-clock endTime is kept in step as a fallback.
+       */
+      function readRemainingMs() {
+        const audioMs = state.mode === 'focus' ? music.msToPeak() : null;
+        if (audioMs !== null) {
+          state.endTime = Date.now() + audioMs;
+          return audioMs;
+        }
+        return state.endTime - Date.now();
+      }
+
+      // (Re)attach music to a session that is already running (after an interruption,
+      // loading a file mid-session, or switching finale mode). Never replays the dialogue.
+      let musicSyncBusy = false;
+      let lastMusicSyncAt = 0;
+      async function engageMusic({ intro = false, fadeIn = 0.4, force = false } = {}) {
+        if (musicSyncBusy || !state.isRunning || state.mode !== 'focus' || !music.hasTrack()) return false;
+        if (!force && (music.hasSession() || Date.now() - lastMusicSyncAt < 3000)) return false;
+        lastMusicSyncAt = Date.now();
+        musicSyncBusy = true;
+        try {
+          const remainingSec = Math.max(0, state.endTime - Date.now()) / 1000;
+          return await music.startFocus(remainingSec, { intro, fadeIn });
+        } finally {
+          musicSyncBusy = false;
+        }
+      }
+
+      function processTick() {
+        if (!state.isRunning) return;
+
+        const remainingMs = readRemainingMs();
+
+        // Music dropped out (OS interruption etc.) but the session is still going: rejoin on the grid.
+        if (state.mode === 'focus' && music.hasTrack() && !music.hasSession() && remainingMs > 1500) {
+          engageMusic();
+        }
+
+        if (remainingMs <= 0) {
+          state.remainingMs = 0;
+          state.isRunning = false;
+          state.isPaused = false;
+          state.isComplete = true;
+          state.inClimax = false;
+          stopLoops();
+
+          if (state.mode === 'focus') {
+            state.completedFocusRounds += 1;
+            updateSessionTracker();
+          }
+
+          btnToggle.textContent = 'START';
+          updateClockUI();
+          updateAdjustButtonsVisibility();
+          updateAudioUI();
+
+          // Skip synthesized completion chord if Hukum finale is actively playing its drop
+          if (!(state.mode === 'focus' && music.isFinalePlaying())) {
+            sfx.playCompleteChord();
+          }
+
+          setQuote('complete');
+          return;
+        }
+
+        state.remainingMs = remainingMs;
+
+        if (state.mode === 'focus') {
+          // Auto-rotate Focus quote every 5 minutes outside climax window
+          if (!state.inClimax && remainingMs > 60 * 1000) {
+            const currentBucket = Math.floor(remainingMs / FIVE_MINUTES_MS);
+            if (state.lastFiveMinBucket !== null && currentBucket < state.lastFiveMinBucket) {
+              setQuote('focus');
+            }
+            state.lastFiveMinBucket = currentBucket;
+          }
+        }
+
+        updateClockUI();
+      }
+
+      function startAnimationLoop() {
+        const frame = () => {
+          if (!state.isRunning) return;
+          processTick();
+          state.rafId = requestAnimationFrame(frame);
+        };
+        state.rafId = requestAnimationFrame(frame);
+
+        // Interval fallback keeps the title/completion ticking when the tab is backgrounded
+        // (rAF pauses there). Audio is pre-scheduled, so tick jitter can't affect the music.
+        state.tickIntervalId = setInterval(processTick, 250);
+      }
+
+      async function startTimer(options = {}) {
+        const { test = false } = options;
+
+        music.stopSeamPreview();
+
+        const isResuming = state.isPaused && !state.isComplete && state.remainingMs > 0 && !test;
+
+        if (state.isComplete || state.remainingMs <= 0) {
+          state.remainingMs = state.totalDuration * 1000;
+          state.isComplete = false;
+        }
+
+        state.isRunning = true;
+        state.isPaused = false;
+        state.endTime = Date.now() + state.remainingMs;
+        state.lastFiveMinBucket = Math.floor(state.remainingMs / FIVE_MINUTES_MS);
+        btnToggle.textContent = 'PAUSE';
+
+        updateAdjustButtonsVisibility();
+        updateAudioUI();
+        updateClockUI();
+        setQuote(getActiveQuoteState());
+
+        // Start ticking immediately; music (which may await AudioContext.resume) joins in below.
+        stopLoops();
+        startAnimationLoop();
+
+        if (state.mode !== 'focus') {
+          sfx.playClick();
+          return;
+        }
+        if (!music.hasTrack()) {
+          sfx.playStartPulse();
+          return;
+        }
+
+        if (isResuming && music.hasSession()) {
+          const resumed = await music.resume();
+          if (!resumed) await engageMusic({ force: true });
+          return;
+        }
+
+        const fresh = !isResuming && !test;
+        musicSyncBusy = true;
+        try {
+          const ok = await music.startFocus(state.remainingMs / 1000, {
+            intro: fresh,
+            fadeIn: isResuming ? 0.4 : 0.01,
+          });
+          // A sub-bar silent pre-roll keeps the beat grid exact; fill it with the bass pulse.
+          if (ok && fresh && music.session && music.session.preroll > 0.25) sfx.playStartPulse();
+        } finally {
+          musicSyncBusy = false;
+        }
+      }
+
+      function pauseTimer() {
+        if (!state.isRunning) return;
+        state.remainingMs = Math.max(0, readRemainingMs());
+        state.isRunning = false;
+        state.isPaused = true;
+        stopLoops();
+        btnToggle.textContent = 'START';
+
+        if (state.mode === 'focus' && music.hasTrack()) {
+          music.pause();
+        }
+
+        sfx.playClick();
+        updateClockUI();
+        updateAdjustButtonsVisibility();
+        updateAudioUI();
+        setQuote(state.mode === 'focus' ? 'paused' : state.mode);
+      }
+
+      function toggleTimer() {
+        if (state.isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      }
+
+      function resetTimer() {
+        sfx.playClick();
+        music.stop(0.25);
+        music.stopSeamPreview();
+
+        state.isRunning = false;
+        state.isPaused = false;
+        state.isComplete = false;
+        state.inClimax = false;
+        state.lastFiveMinBucket = null;
+        stopLoops();
+
+        state.remainingMs = state.totalDuration * 1000;
+        btnToggle.textContent = 'START';
+
+        updateClockUI();
+        updateAdjustButtonsVisibility();
+        updateAudioUI();
+        setQuote(state.mode === 'focus' ? 'focus' : state.mode);
+      }
+
+      function switchMode(newMode, silent = false) {
+        if (!MODE_DEFAULTS[newMode]) return;
+
+        if (!silent) sfx.playClick();
+        music.stop(0.25);
+        music.stopSeamPreview();
+
+        state.mode = newMode;
+        state.totalDuration = MODE_DEFAULTS[newMode];
+        state.remainingMs = state.totalDuration * 1000;
+        state.isRunning = false;
+        state.isPaused = false;
+        state.isComplete = false;
+        state.inClimax = false;
+        state.lastFiveMinBucket = null;
+        stopLoops();
+
+        btnToggle.textContent = 'START';
+
+        modeButtons.forEach((btn) => {
+          const active = btn.dataset.mode === newMode;
+          if (active) {
+            btn.classList.add('bg-gold-500', 'text-obsidian', 'shadow-[0_0_16px_rgba(230,179,37,0.28)]');
+            btn.classList.remove('text-zinc-400', 'hover:text-zinc-200');
+          } else {
+            btn.classList.remove('bg-gold-500', 'text-obsidian', 'shadow-[0_0_16px_rgba(230,179,37,0.28)]');
+            btn.classList.add('text-zinc-400', 'hover:text-zinc-200');
+          }
+        });
+
+        updateClockUI();
+        updateAdjustButtonsVisibility();
+        updateAudioUI();
+        setQuote(newMode);
+      }
+
+      function adjustDuration(deltaSeconds) {
+        if (state.isRunning) return;
+        sfx.playClick();
+        music.stop(0.2);
+
+        const nextDuration = Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, state.totalDuration + deltaSeconds));
+        state.totalDuration = nextDuration;
+        state.remainingMs = nextDuration * 1000;
+        state.isPaused = false;
+        state.isComplete = false;
+        updateClockUI();
+      }
+
+      function toggleMute() {
+        state.muted = !state.muted;
+        sfx.setMuted(state.muted);
+        music.setMuted(state.muted);
+
+        if (state.muted) {
+          iconSoundOn.classList.add('hidden');
+          iconSoundOff.classList.remove('hidden');
+          btnSound.classList.remove('text-gold-400');
+          btnSound.classList.add('text-zinc-500');
+        } else {
+          iconSoundOn.classList.remove('hidden');
+          iconSoundOff.classList.add('hidden');
+          btnSound.classList.add('text-gold-400');
+          btnSound.classList.remove('text-zinc-500');
+          sfx.playClick();
+        }
+      }
+
+      // --- Test Finale: a short real session (lead-in + 6s), exactly what the last minute of a Pomodoro plays ---
+      async function runTestFinale() {
+        if (!music.hasTrack()) return;
+        sfx.playClick();
+
+        switchMode('focus', true);
+        const m = music.getMarkers();
+        const testSeconds = Math.ceil((m ? m.leadIn : 44) + 6);
+        state.totalDuration = testSeconds;
+        state.remainingMs = testSeconds * 1000;
+        updateClockUI();
+
+        setDrawerOpen(false);
+        await startTimer({ test: true });
+      }
+
+      // --- File Loading Handler ---
+      async function handleFileSelection(file) {
+        if (!file) return;
+        drawerError.classList.add('hidden');
+        drawerTrackStatus.textContent = 'Decoding audio…';
+
+        try {
+          await music.loadLocalFile(file);
+          updateAudioUI();
+          sfx.playClick();
+          engageMusic({ force: true }); // join a Focus session that's already running
+        } catch (err) {
+          drawerError.textContent = err && /shorter/.test(err.message)
+            ? err.message
+            : 'Could not decode audio file. Try a standard .mp3 or .wav.';
+          drawerError.classList.remove('hidden');
+          updateAudioUI();
+        }
+      }
+
+      // --- Seam Preview UI Sync ---
+      music.onPreviewStateChange = (active) => {
+        if (active) {
+          btnTestSeam.textContent = 'Stop Preview';
+          btnTestSeam.classList.add('border-ember-500/60', 'text-ember-500', 'bg-ember-500/10');
+          btnTestSeam.classList.remove('border-zinc-700', 'text-zinc-200', 'bg-zinc-900/90');
+          seamPreviewHint.classList.remove('hidden');
+        } else {
+          btnTestSeam.textContent = 'Test Loop Seam';
+          btnTestSeam.classList.remove('border-ember-500/60', 'text-ember-500', 'bg-ember-500/10');
+          btnTestSeam.classList.add('border-zinc-700', 'text-zinc-200', 'bg-zinc-900/90');
+          seamPreviewHint.classList.add('hidden');
+        }
+      };
+
+      // --- Event Listeners ---
+      btnToggle.addEventListener('click', toggleTimer);
+      btnReset.addEventListener('click', resetTimer);
+      btnSound.addEventListener('click', toggleMute);
+      btnMinus.addEventListener('click', () => adjustDuration(-STEP_SECONDS));
+      btnPlus.addEventListener('click', () => adjustDuration(STEP_SECONDS));
+      quoteTrigger.addEventListener('click', () => setQuote(null, true));
+
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+      });
+
+      // Audio Drawer interactions
+      btnMusicDrawer.addEventListener('click', () => {
+        sfx.playClick();
+        setDrawerOpen(!state.drawerOpen);
+      });
+
+      btnCloseDrawer.addEventListener('click', () => {
+        sfx.playClick();
+        setDrawerOpen(false);
+      });
+
+      drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+
+      btnInlineLoad.addEventListener('click', () => {
+        sfx.playClick();
+        if (!music.hasTrack()) {
+          audioFileInput.click();
+        } else {
+          setDrawerOpen(!state.drawerOpen);
+        }
+      });
+
+      btnChooseFile.addEventListener('click', () => {
+        sfx.playClick();
+        audioFileInput.click();
+      });
+
+      audioFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleFileSelection(file);
+        e.target.value = '';
+      });
+
+      // Drag-and-drop audio onto drawer
+      audioDrawer.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        btnChooseFile.classList.add('border-gold-400', 'text-gold-400');
+      });
+      audioDrawer.addEventListener('dragleave', () => {
+        btnChooseFile.classList.remove('border-gold-400', 'text-gold-400');
+      });
+      audioDrawer.addEventListener('drop', (e) => {
+        e.preventDefault();
+        btnChooseFile.classList.remove('border-gold-400', 'text-gold-400');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleFileSelection(file);
+      });
+
+      // Finale mode selector
+      finaleModeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sfx.playClick();
+          const selected = btn.dataset.finale;
+          if (selected === music.finaleMode) return;
+          music.setFinaleMode(selected);
+          saveStoredString(STORAGE_FINALE_KEY, selected);
+          updateFinaleModeUI();
+          // Re-plan a live/paused session so 00:00 lands on the newly chosen hit.
+          if (state.mode === 'focus' && music.hasSession()) {
+            music.dropSession(0.15);
+            if (state.isRunning) engageMusic({ force: true });
+          }
+        });
+      });
+
+      // Volume slider
+      volumeSlider.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value, 10);
+        const vol = Math.max(0, Math.min(1, pct / 100));
+        music.setVolume(vol);
+        saveStoredString(STORAGE_VOLUME_KEY, vol.toFixed(2));
+        volumeValue.textContent = `${pct}%`;
+      });
+
+      // Instant verification buttons
+      btnTestFinale.addEventListener('click', runTestFinale);
+      btnTestSeam.addEventListener('click', () => {
+        sfx.playClick();
+        music.toggleSeamPreview();
+      });
+
+      // Keyboard Shortcuts: Space (Start/Pause), R (Reset), N (Next Quote), M (Mute), Esc (Close Drawer)
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        // Leave browser shortcuts alone (Ctrl+R reload, Cmd+M minimise, …) and ignore key auto-repeat.
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+
+        if (e.key === 'Escape' && state.drawerOpen) {
+          e.preventDefault();
+          setDrawerOpen(false);
+          return;
+        }
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          // A focused button would also "click" on Space keyup and double-toggle.
+          if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+          toggleTimer();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          resetTimer();
+        } else if (e.key === 'n' || e.key === 'N') {
+          e.preventDefault();
+          setQuote(null, true);
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          toggleMute();
+        }
+      });
+
+      // Instant sync when returning to a backgrounded tab
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && state.isRunning) {
+          processTick();
+          engageMusic({ force: !music.hasSession() });
+        }
+      });
+
+      // Phone lock / call / other app grabbed audio: timer keeps going on the wall clock,
+      // and music rejoins on the beat grid as soon as the context can run again.
+      music.onInterrupted = () => {
+        lastMusicSyncAt = 0;
+      };
+
+      // --- Initial Boot ---
+      updateClockUI();
+      updateAdjustButtonsVisibility();
+      updateSessionTracker();
+      updateFinaleModeUI();
+      updateVolumeUI();
+      updateAudioUI();
+
+      // Silently attempt auto-loading ./hukum.wav or ./hukum.mp3 if served over HTTP/HTTPS
+      music.tryAutoLoad().then((loaded) => {
+        if (loaded) updateAudioUI();
+      });
+    })();
+  </script>
+</body>
+</html>

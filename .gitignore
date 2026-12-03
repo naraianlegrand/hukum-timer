@@ -1,0 +1,9 @@
+node_modules/
+
+# Audio is never committed: the site is bring-your-own-audio (copyrighted track).
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.flac
