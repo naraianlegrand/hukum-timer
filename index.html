@@ -6,6 +6,18 @@
   <title>25:00 • HUKUM</title>
   <meta name="description" content="HUKUM — Tiger's Timer. A noir Pomodoro timer that loops your own copy of Hukum on the beat and lands the finale exactly at 00:00. Unofficial fan project." />
   <meta name="theme-color" content="#070709" />
+  <!-- Link previews (WhatsApp, LinkedIn, X, Slack…) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="HUKUM — Tiger's Timer" />
+  <meta property="og:title" content="HUKUM — Tiger's Timer: the drop lands on 00:00" />
+  <meta property="og:description" content="A Pomodoro timer that runs on Thalaivar's beat. Bring your own Hukum: it loops on the beat while you focus and the finale lands exactly at 00:00. New: Remix Mode." />
+  <meta property="og:url" content="https://naraianlegrand.github.io/hukum-timer/" />
+  <meta property="og:image" content="https://naraianlegrand.github.io/hukum-timer/assets/share/og-1200x630.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="HUKUM Tiger's Timer: a glowing 00:00 clock with the line 'The drop lands on 00:00'" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070709'/%3E%3Cpath d='M8 24H56M11 24l3 12c1 3 3 4 6 4h4c4 0 6-3 7-6l1-5h0l1 5c1 3 3 6 7 6h4c3 0 5-1 6-4l3-12' fill='none' stroke='%23f5c84c' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E" />
 
   <!-- Tailwind CSS (prebuilt: `npm run build` after changing classes) -->
@@ -326,7 +338,7 @@
           </button>
         </div>
         <p class="mt-1.5 text-[10.5px] leading-relaxed text-zinc-500">
-          Hukum opens, then your songs shuffle with crossfades. Whichever song is playing at the end lands its high point on 00:00.
+          Hukum opens, then your songs shuffle with crossfades. Whichever song is playing at the end runs into its finish, right on 00:00.
           Select all your files at once in <span class="text-zinc-300">Choose Audio File</span>.
         </p>
         <ul id="remix-list" class="mt-2.5 space-y-1.5"></ul>
@@ -572,6 +584,10 @@
       <p class="mt-3 text-sm text-zinc-400 leading-relaxed max-w-2xl">
         Load your own copy of <span class="text-zinc-200">Hukum</span> and start a Focus session. The dialogue opens, the beat loops for as long
         as you work, and the song's finale hits <span class="text-gold-400">exactly when the clock reads 00:00</span>. The music is your timer.
+      </p>
+      <p class="mt-2 text-xs text-zinc-500 leading-relaxed max-w-2xl">
+        <span class="text-ember-500 font-medium">New · Remix Mode (beta):</span> got <em>Jailer 2</em>'s Bindaas, One Name or Tiger Muthuvel Pandian too?
+        Load them all at once and switch on Remix in the music drawer. They shuffle after Hukum, and the last one finishes on 00:00.
       </p>
 
       <ol class="mt-5 grid sm:grid-cols-2 gap-4">

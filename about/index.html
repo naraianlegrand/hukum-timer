@@ -6,6 +6,17 @@
   <title>About • HUKUM — Tiger's Timer</title>
   <meta name="description" content="Why I built a Pomodoro timer around Hukum from Jailer, and how its bar-locked Web Audio engine lands the song's finale exactly at 00:00." />
   <meta name="theme-color" content="#070709" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="HUKUM — Tiger's Timer" />
+  <meta property="og:title" content="How I built a Pomodoro timer that lands Hukum's finale on 00:00" />
+  <meta property="og:description" content="The story and the engineering: a bar-locked Web Audio engine, planning a session backwards from 00:00, fingerprint auto-sync, and Remix Mode." />
+  <meta property="og:url" content="https://naraianlegrand.github.io/hukum-timer/about/" />
+  <meta property="og:image" content="https://naraianlegrand.github.io/hukum-timer/assets/share/og-1200x630.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="HUKUM Tiger's Timer: a glowing 00:00 clock with the line 'The drop lands on 00:00'" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070709'/%3E%3Cpath d='M8 24H56M11 24l3 12c1 3 3 4 6 4h4c4 0 6-3 7-6l1-5h0l1 5c1 3 3 6 7 6h4c3 0 5-1 6-4l3-12' fill='none' stroke='%23f5c84c' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="../tailwind.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -131,6 +142,37 @@
         <p><span class="text-zinc-200">Focus / Break / Long Break</span>: 25 / 5 / 15 min, adjustable with ±5m while paused.</p>
         <p><span class="text-zinc-200">Quotes</span>: Rajini lines that change with the timer state. Tap one (or press <span class="mono text-xs">N</span>) for the next.</p>
         <p><span class="text-zinc-200">Shortcuts</span>: <span class="mono text-xs">Space</span> start/pause · <span class="mono text-xs">R</span> reset · <span class="mono text-xs">M</span> mute.</p>
+      </div>
+
+      <!-- Remix mode -->
+      <div class="mt-8 rounded-2xl border border-gold-500/30 bg-gradient-to-br from-gold-500/10 via-noir to-noir p-5 sm:p-6">
+        <div class="flex items-center gap-2">
+          <h3 class="font-display text-xl tracking-[0.08em] text-zinc-50">Remix Mode</h3>
+          <span class="px-1.5 py-px rounded bg-ember-500/15 text-ember-500 text-[10px] tracking-[0.14em]">BETA</span>
+        </div>
+        <p class="mt-2 text-sm text-zinc-300 leading-relaxed max-w-2xl">
+          Got more songs from the <em>Jailer</em> universe? Select them all at once in <b class="text-zinc-100">Choose Audio File</b> and switch on
+          <b class="text-zinc-100">Remix Mode</b> in the music drawer. <em>Hukum</em> opens with its dialogue, then the songs shuffle with smooth
+          crossfades. <span class="text-gold-400">Whichever song is playing at the end runs into its own finish, which lands on 00:00.</span>
+        </p>
+        <div class="mt-4 grid sm:grid-cols-3 gap-3 text-sm">
+          <div class="rounded-xl border border-zinc-800/80 bg-obsidian/60 p-3">
+            <p class="text-zinc-100">Bindaas x Hukum Theme</p>
+            <p class="text-zinc-500 text-xs mt-0.5 mono">ending 1:00.5 → 1:30.6 · 151 BPM</p>
+          </div>
+          <div class="rounded-xl border border-zinc-800/80 bg-obsidian/60 p-3">
+            <p class="text-zinc-100">One Name</p>
+            <p class="text-zinc-500 text-xs mt-0.5 mono">ending 2:45.0 → 3:19.9 · 92 BPM</p>
+          </div>
+          <div class="rounded-xl border border-zinc-800/80 bg-obsidian/60 p-3">
+            <p class="text-zinc-100">Tiger Muthuvel Pandian</p>
+            <p class="text-zinc-500 text-xs mt-0.5 mono">ending 2:41.0 → 3:10.5 · 88 BPM</p>
+          </div>
+        </div>
+        <p class="mt-3 text-xs text-zinc-500">
+          Each song is recognised automatically, and its <b class="text-zinc-300">Test</b> button plays its ending so you can hear the finish land.
+          Unrecognised files are skipped, for now.
+        </p>
       </div>
     </section>
 
@@ -287,6 +329,22 @@ const skipBars = (laps * loopLen - Z) / bar; <span class="text-zinc-500">// whol
             and hook every <span class="mono text-sm">start()</span> call, including pausing halfway through a test finale.
           </p>
         </article>
+
+        <article>
+          <h3 class="font-display text-xl tracking-[0.06em] text-gold-400">08 · Remix Mode: a playlist planned backwards</h3>
+          <p class="mt-2 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            Remix Mode uses the same idea on a whole playlist. A seeded shuffle picks which song finishes the session, and that song's
+            ending is pinned so its finish lands on 00:00. Whole songs, joined with 5 s crossfades, fill the time before it, and
+            <em>Hukum</em>'s 60-bar loop absorbs whatever time is left over. Hukum's exit is a crossfade, so it doesn't have to land on a beat, while
+            everything that does matter stays exact. Because the shuffle is seeded, a resync after a phone lock rebuilds the <em>same</em> playlist.
+          </p>
+          <p class="mt-3 text-[15px] text-zinc-300 leading-relaxed max-w-2xl">
+            Each song has its own map, measured the same way as before: tempo (151, 92 and 88 BPM, all whole numbers), where its ending starts,
+            where it finishes, and a fingerprint, so you can drop all your files in at once and each one gets recognised. Another
+            <b class="text-zinc-100">8,193 property-tested sessions</b> check that the last song always plays its full ending, never repeats back to back,
+            and finishes exactly on 00:00.
+          </p>
+        </article>
       </div>
 
       <div class="mt-10 rounded-2xl border border-zinc-800/90 bg-noir p-5 grid sm:grid-cols-4 gap-4 text-sm">
@@ -296,8 +354,8 @@ const skipBars = (laps * loopLen - Z) / bar; <span class="text-zinc-500">// whol
         <div><p class="text-[10px] uppercase tracking-[0.24em] text-zinc-500">Hosting</p><p class="mt-1 text-zinc-200">Static on GitHub Pages</p></div>
       </div>
       <p class="mt-4 text-sm text-zinc-400">
-        Next up: a <a href="https://github.com/naraianlegrand/hukum-timer/blob/main/docs/remix-engine.md" class="text-gold-400 hover:underline underline-offset-2">remix engine</a>
-        that recognises several versions of Hukum and shuffles between them on the beat.
+        Next up: <a href="https://github.com/naraianlegrand/hukum-timer/blob/main/docs/remix-engine.md" class="text-gold-400 hover:underline underline-offset-2">any song</a>.
+        The browser will measure a new track itself, suggest its best endings, and remember the one you pick.
       </p>
     </section>
 
@@ -305,13 +363,13 @@ const skipBars = (laps * loopLen - Z) / bar; <span class="text-zinc-500">// whol
     <section id="credits" class="scroll-mt-20 py-10 border-t border-zinc-900">
       <h2 class="font-display text-2xl sm:text-3xl tracking-[0.08em] text-zinc-50">Thank you</h2>
       <p class="mt-4 text-[15px] text-zinc-300 max-w-2xl leading-relaxed">
-        This whole thing exists because of the people who made <em>Hukum</em> and <em>Jailer</em>. All credit for the music and the film belongs to them:
+        This whole thing exists because of the people who made <em>Hukum</em>, <em>Jailer</em> and <em>Jailer 2</em>. All credit for the music and the films belongs to them:
       </p>
       <ul class="mt-5 grid sm:grid-cols-2 gap-3 text-sm">
         <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Rajinikanth</p><p class="text-zinc-400 mt-0.5">Thalaivar. The reason any of this hits the way it does.</p></li>
-        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Anirudh Ravichander</p><p class="text-zinc-400 mt-0.5">Composed and sang <em>Hukum – Thalaivar Alappara</em>.</p></li>
-        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Super Subu</p><p class="text-zinc-400 mt-0.5">Lyrics.</p></li>
-        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Nelson Dilipkumar &amp; Sun Pictures</p><p class="text-zinc-400 mt-0.5">Director, and producer and music label of <em>Jailer</em> (2023).</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Anirudh Ravichander</p><p class="text-zinc-400 mt-0.5">Composed and sang <em>Hukum – Thalaivar Alappara</em>, and composed the <em>Jailer 2</em> songs in Remix Mode.</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Super Subu</p><p class="text-zinc-400 mt-0.5">Lyrics for <em>Hukum</em> and <em>One Name</em>.</p></li>
+        <li class="rounded-xl border border-zinc-800/80 bg-noir p-4"><p class="text-zinc-100 font-medium">Nelson Dilipkumar &amp; Sun Pictures</p><p class="text-zinc-400 mt-0.5">Director, and producer and music label of <em>Jailer</em> (2023). Sun Pictures also released the <em>Jailer 2</em> singles.</p></li>
       </ul>
       <p class="mt-5 text-xs text-zinc-500 max-w-2xl leading-relaxed">
         HUKUM — Tiger's Timer is an unofficial, non-commercial fan project. It isn't affiliated with or endorsed by any of the above, and it
